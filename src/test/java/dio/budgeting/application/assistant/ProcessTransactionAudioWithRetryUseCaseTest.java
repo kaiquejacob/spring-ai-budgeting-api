@@ -5,6 +5,7 @@ import dio.budgeting.application.ai.TransactionAiResponse;
 import dio.budgeting.application.ai.TransactionIntent;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,6 +46,7 @@ class ProcessTransactionAudioWithRetryUseCaseTest {
     private ProcessTransactionAudioUseCase audioUseCase;
     private GeminiAudioInterpreter gemini;
     private CircuitBreaker breaker;
+    private SimpleMeterRegistry meters;
     private ProcessTransactionAudioWithRetryUseCase useCase;
     private ByteArrayResource audio;
     private TransactionAiResponse response;
@@ -54,7 +56,8 @@ class ProcessTransactionAudioWithRetryUseCaseTest {
         audioUseCase = mock(ProcessTransactionAudioUseCase.class);
         gemini = mock(GeminiAudioInterpreter.class);
         breaker = new GroqAudioCircuitBreakerConfiguration().groqAudioCircuitBreaker();
-        useCase = new ProcessTransactionAudioWithRetryUseCase(audioUseCase, gemini, breaker, CLOCK, false);
+        meters = new SimpleMeterRegistry();
+        useCase = new ProcessTransactionAudioWithRetryUseCase(audioUseCase, gemini, breaker, meters, CLOCK, false);
         audio = new ByteArrayResource(new byte[]{1, 2, 3});
         when(audioUseCase.transcribe(audio)).thenReturn(TRANSCRIPT);
         response = new TransactionAiResponse(
@@ -221,7 +224,7 @@ class ProcessTransactionAudioWithRetryUseCaseTest {
     }
 
     private ProcessTransactionAudioWithRetryUseCase withFallback() {
-        return new ProcessTransactionAudioWithRetryUseCase(audioUseCase, gemini, breaker, CLOCK, true);
+        return new ProcessTransactionAudioWithRetryUseCase(audioUseCase, gemini, breaker, meters, CLOCK, true);
     }
 
     private static ResourceAccessException timeout() {

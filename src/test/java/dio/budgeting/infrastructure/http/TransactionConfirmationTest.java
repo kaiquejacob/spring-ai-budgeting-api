@@ -1,6 +1,7 @@
 package dio.budgeting.infrastructure.http;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import dio.budgeting.application.conversation.ConversationSession;
 import dio.budgeting.application.conversation.ConversationSessionService;
@@ -62,7 +63,8 @@ class TransactionConfirmationTest {
                 persistUseCase,
                 null,
                 new ProcessTransactionAudioWithRetryUseCase(
-                        audioUseCase, null, CircuitBreaker.ofDefaults("test-audio"), clock, false),
+                        audioUseCase, null, CircuitBreaker.ofDefaults("test-audio"),
+                        new SimpleMeterRegistry(), clock, false),
                 new HandleAiIntentUseCase(
                         null,
                         confirmPendingTransactionUseCase,

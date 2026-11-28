@@ -4,6 +4,8 @@ import dio.budgeting.application.ai.AiProcessingException;
 import dio.budgeting.application.ai.TransactionAiResponse;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
@@ -22,9 +24,14 @@ import java.util.function.Supplier;
 @Service
 public class ProcessTransactionAudioWithRetryUseCase {
 
+    private static final String GROQ = "groq";
+    private static final String GEMINI = "gemini";
+    private static final String INTERPRETATION = "interpretation";
+
     private final ProcessTransactionAudioUseCase processTransactionAudioUseCase;
     private final GeminiAudioInterpreter gemini;
     private final CircuitBreaker groqAudioCircuitBreaker;
+    private final MeterRegistry meters;
     private final Clock clock;
     private final boolean fallbackEnabled;
 
@@ -32,12 +39,14 @@ public class ProcessTransactionAudioWithRetryUseCase {
             ProcessTransactionAudioUseCase processTransactionAudioUseCase,
             GeminiAudioInterpreter gemini,
             @Qualifier("groqAudioCircuitBreaker") CircuitBreaker groqAudioCircuitBreaker,
+            MeterRegistry meters,
             Clock clock,
             @Value("${app.ai.chat.audio-gemini-fallback-enabled:false}") boolean fallbackEnabled
     ) {
         this.processTransactionAudioUseCase = processTransactionAudioUseCase;
         this.gemini = gemini;
         this.groqAudioCircuitBreaker = groqAudioCircuitBreaker;
+        this.meters = meters;
         this.clock = clock;
         this.fallbackEnabled = fallbackEnabled;
     }
@@ -45,7 +54,8 @@ public class ProcessTransactionAudioWithRetryUseCase {
     public TransactionAiResponse execute(Resource audio) {
         var reference = ZonedDateTime.now(clock);
         try {
-            var transcription = retryOnce(() -> processTransactionAudioUseCase.transcribe(audio));
+            var transcription = retryOnce(() -> measureCall(GROQ, "transcription",
+                    () -> processTransactionAudioUseCase.transcribe(audio)));
             if (!fallbackEnabled) {
                 return retryOnce(() -> interpretWithGroq(transcription, reference));
             }
@@ -67,8 +77,10 @@ public class ProcessTransactionAudioWithRetryUseCase {
             if (!(exception instanceof CallNotPermittedException) && !isTransientProviderFailure(exception)) {
                 throw exception;
             }
+            meters.counter("ai.audio.fallback", "provider", GEMINI, "stage", INTERPRETATION,
+                    "result", "triggered").increment();
             try {
-                return gemini.interpret(transcription, reference);
+                return measureCall(GEMINI, INTERPRETATION, () -> gemini.interpret(transcription, reference));
             } catch (RuntimeException fallbackFailure) {
                 throw new AiProcessingException("AI provider is unavailable after fallback.", fallbackFailure);
             }
@@ -76,8 +88,26 @@ public class ProcessTransactionAudioWithRetryUseCase {
     }
 
     private TransactionAiResponse interpretWithGroq(String transcription, ZonedDateTime reference) {
-        return groqAudioCircuitBreaker.executeSupplier(
-                () -> processTransactionAudioUseCase.interpretTranscription(transcription, reference));
+        try {
+            return groqAudioCircuitBreaker.executeSupplier(() -> measureCall(GROQ, INTERPRETATION,
+                    () -> processTransactionAudioUseCase.interpretTranscription(transcription, reference)));
+        } catch (CallNotPermittedException exception) {
+            meters.counter("ai.audio.circuit.blocked", "provider", GROQ, "stage", INTERPRETATION,
+                    "result", "blocked").increment();
+            throw exception;
+        }
+    }
+
+    private <T> T measureCall(String provider, String stage, Supplier<T> call) {
+        var sample = Timer.start(meters);
+        var result = "failure";
+        try {
+            var response = call.get();
+            result = "response";
+            return response;
+        } finally {
+            sample.stop(meters.timer("ai.audio.provider.call", "provider", provider, "stage", stage, "result", result));
+        }
     }
 
     private static <T> T retryOnce(Supplier<T> attempt) {
