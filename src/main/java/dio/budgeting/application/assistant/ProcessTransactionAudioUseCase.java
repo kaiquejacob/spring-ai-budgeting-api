@@ -10,6 +10,9 @@ import org.springframework.ai.audio.transcription.TranscriptionModel;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.ai.openai.api.ResponseFormat;
 import org.springframework.ai.retry.NonTransientAiException;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
@@ -31,21 +34,35 @@ public class ProcessTransactionAudioUseCase {
 
     private final TranscriptionModel transcriptionModel;
     private final ChatClient chatClient;
+    private final OpenAiChatOptions structuredAudioOptions;
     private static final Logger log =
             LoggerFactory.getLogger(ProcessTransactionAudioUseCase.class);
 
     public ProcessTransactionAudioUseCase(
             TranscriptionModel transcriptionModel,
-            @Qualifier("financialChatClient") ChatClient chatClient
+            @Qualifier("financialChatClient") ChatClient chatClient,
+            @Qualifier("groqChatOptions") OpenAiChatOptions groqChatOptions,
+            @Value("${app.ai.chat.audio-json-schema-enabled:false}") boolean schemaEnabled
     ) {
         this.transcriptionModel = transcriptionModel;
         this.chatClient = chatClient;
+        this.structuredAudioOptions = schemaEnabled ? groqChatOptions.copy() : null;
+        if (structuredAudioOptions != null) {
+            structuredAudioOptions.setResponseFormat(ResponseFormat.builder()
+                    .type(ResponseFormat.Type.JSON_SCHEMA)
+                    .jsonSchema(ResponseFormat.JsonSchema.builder()
+                            .name("audio_transaction_extraction")
+                            .strict(false)
+                            .schema(TransactionExtractionSchema.AUDIO)
+                            .build())
+                    .build());
+        }
     }
 
     public TransactionAiResponse execute(Resource audio, ZonedDateTime reference) {
         var transcription = transcriptionModel.transcribe(audio);
         return interpret(() -> {
-            var extraction = chatClient.prompt()
+            var request = chatClient.prompt()
                     .user("""
                             Data local de referência: %s.
                             Em CREATE_TRANSACTION, envie description e category como texto e amountInCents como inteiro JSON.
@@ -57,9 +74,11 @@ public class ProcessTransactionAudioUseCase {
 
                             Transcrição:
                             %s
-                            """.formatted(reference.toLocalDate(), transcription))
-                    .call()
-                    .entity(EXTRACTION_CONVERTER);
+                            """.formatted(reference.toLocalDate(), transcription));
+            if (structuredAudioOptions != null) {
+                request.options(structuredAudioOptions.copy());
+            }
+            var extraction = request.call().entity(EXTRACTION_CONVERTER);
             return extraction == null ? null : extraction.toResponse(reference, EXTRACTION_MAPPER);
         });
     }

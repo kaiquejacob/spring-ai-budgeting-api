@@ -4,6 +4,7 @@ import dio.budgeting.domain.Category;
 import dio.budgeting.infrastructure.ai.GeminiProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -30,16 +31,21 @@ public class ProcessReceiptImageUseCase {
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final Map<String, Object> generationConfig;
 
     public ProcessReceiptImageUseCase(
             GeminiProperties geminiProperties,
             RestClient.Builder restClientBuilder,
             ObjectMapper objectMapper,
-            Clock clock
+            Clock clock,
+            @Value("${app.gemini.receipt-json-schema-enabled:false}") boolean schemaEnabled
     ) {
         this.geminiProperties = geminiProperties;
         this.objectMapper = objectMapper;
         this.clock = clock;
+        this.generationConfig = schemaEnabled
+                ? Map.of("responseMimeType", "application/json", "responseJsonSchema", TransactionExtractionSchema.RECEIPT)
+                : Map.of("responseMimeType", "application/json");
 
         this.restClient = restClientBuilder
                 .baseUrl(geminiProperties.baseUrl())
@@ -105,9 +111,7 @@ public class ProcessReceiptImageUseCase {
                                     )
                             )
                     ),
-                    "generationConfig", Map.of(
-                            "responseMimeType", "application/json"
-                    )
+                    "generationConfig", generationConfig
             );
 
             var response = restClient.post()

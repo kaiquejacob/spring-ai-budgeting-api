@@ -78,7 +78,7 @@ class CategoryPromptRenderingTest {
                 .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
         var useCase = new ProcessReceiptImageUseCase(
                 new GeminiProperties("test", "https://gemini.example", "test"),
-                builder, JsonMapper.builder().build(), Clock.systemUTC());
+                builder, JsonMapper.builder().build(), Clock.systemUTC(), false);
         var image = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB), "png", image);
 

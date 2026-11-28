@@ -59,7 +59,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = {"app.gemini.base-url=https://gemini.example", "app.gemini.model=test"})
+@SpringBootTest(properties = {
+        "app.gemini.base-url=https://gemini.example", "app.gemini.model=test",
+        "app.ai.chat.audio-json-schema-enabled=true", "app.gemini.receipt-json-schema-enabled=true"
+})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Import({TransactionCharacterizationTest.MutableClockConfiguration.class, AiProposalDatesTest.GeminiStubConfig.class})
@@ -270,6 +273,8 @@ class AiProposalDatesTest {
         var result = "{" + CREATE_FIELDS + ",\"type\":\"TRANSFER\",\"occurredOn\":\"2026-12-31\"}";
         when(groq.call(any(Prompt.class))).thenReturn(groqResponse(result));
         gemini.server().expect(requestTo("https://gemini.example/models/test:generateContent"))
+                .andExpect(MockRestRequestMatchers.jsonPath("$.generationConfig.responseJsonSchema")
+                        .doesNotHaveJsonPath())
                 .andRespond(withSuccess(geminiBody(result), MediaType.APPLICATION_JSON));
 
         mvc.perform(post("/transactions/ai/compare").with(authenticated(USER))

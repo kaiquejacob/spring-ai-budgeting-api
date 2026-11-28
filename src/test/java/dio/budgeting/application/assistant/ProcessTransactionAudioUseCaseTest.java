@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.ai.audio.transcription.TranscriptionModel;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.openai.OpenAiChatOptions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -26,7 +27,9 @@ class ProcessTransactionAudioUseCaseTest {
         chatClient = mock(ChatClient.class);
         useCase = new ProcessTransactionAudioUseCase(
                 transcriptionModel,
-                chatClient
+                chatClient,
+                OpenAiChatOptions.builder().build(),
+                false
         );
     }
 
