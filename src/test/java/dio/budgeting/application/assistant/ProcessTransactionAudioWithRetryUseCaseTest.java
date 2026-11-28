@@ -3,6 +3,8 @@ package dio.budgeting.application.assistant;
 import dio.budgeting.application.ai.AiProcessingException;
 import dio.budgeting.application.ai.TransactionAiResponse;
 import dio.budgeting.application.ai.TransactionIntent;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -42,6 +44,7 @@ class ProcessTransactionAudioWithRetryUseCaseTest {
 
     private ProcessTransactionAudioUseCase audioUseCase;
     private GeminiAudioInterpreter gemini;
+    private CircuitBreaker breaker;
     private ProcessTransactionAudioWithRetryUseCase useCase;
     private ByteArrayResource audio;
     private TransactionAiResponse response;
@@ -50,7 +53,8 @@ class ProcessTransactionAudioWithRetryUseCaseTest {
     void setUp() {
         audioUseCase = mock(ProcessTransactionAudioUseCase.class);
         gemini = mock(GeminiAudioInterpreter.class);
-        useCase = new ProcessTransactionAudioWithRetryUseCase(audioUseCase, gemini, CLOCK, false);
+        breaker = new GroqAudioCircuitBreakerConfiguration().groqAudioCircuitBreaker();
+        useCase = new ProcessTransactionAudioWithRetryUseCase(audioUseCase, gemini, breaker, CLOCK, false);
         audio = new ByteArrayResource(new byte[]{1, 2, 3});
         when(audioUseCase.transcribe(audio)).thenReturn(TRANSCRIPT);
         response = new TransactionAiResponse(
@@ -99,6 +103,28 @@ class ProcessTransactionAudioWithRetryUseCaseTest {
 
         assertEquals("AI provider is unavailable after retry.", exception.getMessage());
         verify(audioUseCase, times(2)).interpretTranscription(TRANSCRIPT, REFERENCE);
+    }
+
+    @Test
+    void circuitAppliesToEachAttemptAndDoesNotRetryARejectedCall() {
+        when(audioUseCase.interpretTranscription(TRANSCRIPT, REFERENCE)).thenThrow(timeout());
+        for (int request = 0; request < 2; request++) {
+            assertThrows(AiProcessingException.class, () -> useCase.execute(audio));
+        }
+        assertEquals(CircuitBreaker.State.CLOSED, breaker.getState());
+        assertEquals(4, breaker.getMetrics().getNumberOfFailedCalls());
+
+        var rejectedRetry = assertThrows(AiProcessingException.class, () -> useCase.execute(audio));
+        assertEquals(CallNotPermittedException.class, rejectedRetry.getCause().getClass());
+        assertEquals(CircuitBreaker.State.OPEN, breaker.getState());
+        assertEquals(1, breaker.getMetrics().getNumberOfNotPermittedCalls());
+
+        var rejectedFirstAttempt = assertThrows(AiProcessingException.class, () -> useCase.execute(audio));
+        assertEquals(CallNotPermittedException.class, rejectedFirstAttempt.getCause().getClass());
+        assertEquals(2, breaker.getMetrics().getNumberOfNotPermittedCalls());
+        verify(audioUseCase, times(4)).transcribe(audio);
+        verify(audioUseCase, times(5)).interpretTranscription(TRANSCRIPT, REFERENCE);
+        verifyNoInteractions(gemini);
     }
 
     @Test
@@ -195,7 +221,7 @@ class ProcessTransactionAudioWithRetryUseCaseTest {
     }
 
     private ProcessTransactionAudioWithRetryUseCase withFallback() {
-        return new ProcessTransactionAudioWithRetryUseCase(audioUseCase, gemini, CLOCK, true);
+        return new ProcessTransactionAudioWithRetryUseCase(audioUseCase, gemini, breaker, CLOCK, true);
     }
 
     private static ResourceAccessException timeout() {

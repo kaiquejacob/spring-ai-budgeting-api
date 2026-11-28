@@ -2,6 +2,9 @@ package dio.budgeting.application.assistant;
 
 import dio.budgeting.application.ai.AiProcessingException;
 import dio.budgeting.application.ai.TransactionAiResponse;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.NestedExceptionUtils;
@@ -21,17 +24,20 @@ public class ProcessTransactionAudioWithRetryUseCase {
 
     private final ProcessTransactionAudioUseCase processTransactionAudioUseCase;
     private final GeminiAudioInterpreter gemini;
+    private final CircuitBreaker groqAudioCircuitBreaker;
     private final Clock clock;
     private final boolean fallbackEnabled;
 
     public ProcessTransactionAudioWithRetryUseCase(
             ProcessTransactionAudioUseCase processTransactionAudioUseCase,
             GeminiAudioInterpreter gemini,
+            @Qualifier("groqAudioCircuitBreaker") CircuitBreaker groqAudioCircuitBreaker,
             Clock clock,
             @Value("${app.ai.chat.audio-gemini-fallback-enabled:false}") boolean fallbackEnabled
     ) {
         this.processTransactionAudioUseCase = processTransactionAudioUseCase;
         this.gemini = gemini;
+        this.groqAudioCircuitBreaker = groqAudioCircuitBreaker;
         this.clock = clock;
         this.fallbackEnabled = fallbackEnabled;
     }
@@ -41,7 +47,7 @@ public class ProcessTransactionAudioWithRetryUseCase {
         try {
             var transcription = retryOnce(() -> processTransactionAudioUseCase.transcribe(audio));
             if (!fallbackEnabled) {
-                return retryOnce(() -> processTransactionAudioUseCase.interpretTranscription(transcription, reference));
+                return retryOnce(() -> interpretWithGroq(transcription, reference));
             }
             return interpretWithFallback(transcription, reference);
         } catch (AiProcessingException exception) {
@@ -56,9 +62,9 @@ public class ProcessTransactionAudioWithRetryUseCase {
 
     private TransactionAiResponse interpretWithFallback(String transcription, ZonedDateTime reference) {
         try {
-            return processTransactionAudioUseCase.interpretTranscription(transcription, reference);
+            return interpretWithGroq(transcription, reference);
         } catch (RuntimeException exception) {
-            if (!isFallbackFailure(exception)) {
+            if (!(exception instanceof CallNotPermittedException) && !isTransientProviderFailure(exception)) {
                 throw exception;
             }
             try {
@@ -67,6 +73,11 @@ public class ProcessTransactionAudioWithRetryUseCase {
                 throw new AiProcessingException("AI provider is unavailable after fallback.", fallbackFailure);
             }
         }
+    }
+
+    private TransactionAiResponse interpretWithGroq(String transcription, ZonedDateTime reference) {
+        return groqAudioCircuitBreaker.executeSupplier(
+                () -> processTransactionAudioUseCase.interpretTranscription(transcription, reference));
     }
 
     private static <T> T retryOnce(Supplier<T> attempt) {
@@ -94,10 +105,10 @@ public class ProcessTransactionAudioWithRetryUseCase {
                 return true;
             }
         }
-        return isFallbackFailure(exception);
+        return isTransientProviderFailure(exception);
     }
 
-    private static boolean isFallbackFailure(RuntimeException exception) {
+    static boolean isTransientProviderFailure(Throwable exception) {
         var cause = NestedExceptionUtils.getMostSpecificCause(exception);
         return cause instanceof SocketTimeoutException || cause instanceof HttpTimeoutException
                 || cause instanceof ConnectException || cause instanceof HttpServerErrorException.BadGateway

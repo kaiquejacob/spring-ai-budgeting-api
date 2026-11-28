@@ -3,10 +3,12 @@ package dio.budgeting.infrastructure.http;
 import com.jayway.jsonpath.JsonPath;
 import dio.budgeting.infrastructure.persistence.repository.PendingTransactionJpaRepository;
 import dio.budgeting.infrastructure.persistence.repository.TransactionEntityRepository;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -50,6 +52,8 @@ class AudioFallbackHttpTest {
     private static final String CHAT = "https://groq.invalid/v1/chat/completions";
     private static final String GEMINI = "https://gemini.invalid/models/test:generateContent";
     private static final String TRANSCRIPT = "Recebi 25,90 ontem";
+    private static final String CLARIFICATION = "{\"intent\":\"CLARIFICATION_NEEDED\"}";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String VALID = """
             {"intent":"CREATE_TRANSACTION","description":"Reembolso","amountInCents":2590,
              "category":"GROCERIES","type":"INCOME","occurredOn":"2026-11-22"}
@@ -60,12 +64,14 @@ class AudioFallbackHttpTest {
     @Autowired private PendingTransactionJpaRepository proposals;
     @Autowired private TransactionEntityRepository transactions;
     @Autowired private TransactionCharacterizationTest.MutableClock clock;
+    @Autowired private CircuitBreaker breaker;
 
     @BeforeEach
     void reset() {
         proposals.deleteAll();
         transactions.deleteAll();
         clock.reset();
+        breaker.reset();
         stub.server().reset();
     }
 
@@ -85,7 +91,7 @@ class AudioFallbackHttpTest {
                 .andExpect(jsonPath("$.contents[0].parts[0].text", containsString(TRANSCRIPT)))
                 .andExpect(jsonPath("$.contents[0].parts[0].text", containsString("2026-11-23")))
                 .andExpect(jsonPath("$.contents[0].parts[1]").doesNotHaveJsonPath())
-                .andRespond(withSuccess(JsonMapper.builder().build().writeValueAsString(Map.of(
+                .andRespond(withSuccess(JSON.writeValueAsString(Map.of(
                         "candidates", List.of(Map.of("content", Map.of("parts", List.of(Map.of("text", output))))))),
                         MediaType.APPLICATION_JSON));
 
@@ -117,7 +123,7 @@ class AudioFallbackHttpTest {
     void validGroqResponseDoesNotCallGemini() throws Exception {
         expectTranscription();
         stub.server().expect(requestTo(CHAT))
-                .andRespond(withSuccess(JsonMapper.builder().build().writeValueAsString(Map.of(
+                .andRespond(withSuccess(JSON.writeValueAsString(Map.of(
                         "choices", List.of(Map.of("index", 0, "finish_reason", "stop",
                                 "message", Map.of("role", "assistant", "content", VALID))))),
                         MediaType.APPLICATION_JSON));
@@ -128,6 +134,77 @@ class AudioFallbackHttpTest {
         stub.server().verify();
         assertThat(proposals.count()).isEqualTo(1);
         assertThat(transactions.count()).isZero();
+    }
+
+    @Test
+    void opensAtThreeFailuresInFiveCallsAndSkipsGroqWhileOpen() throws Exception {
+        for (int call = 0; call < 2; call++) {
+            expectTranscription();
+            expectGroqClarification();
+        }
+        for (int call = 0; call < 3; call++) {
+            expectTranscription();
+            stub.server().expect(requestTo(CHAT)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+            stub.server().expect(requestTo(GEMINI)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        }
+        expectTranscription();
+        stub.server().expect(requestTo(GEMINI))
+                .andExpect(jsonPath("$.contents[0].parts[0].text", containsString(TRANSCRIPT)))
+                .andExpect(jsonPath("$.contents[0].parts[0].text", containsString("2026-11-23")))
+                .andRespond(withSuccess(JSON.writeValueAsString(Map.of("candidates", List.of(
+                        Map.of("content", Map.of("parts", List.of(Map.of("text", CLARIFICATION))))))),
+                        MediaType.APPLICATION_JSON));
+
+        for (int call = 0; call < 2; call++) {
+            mvc.perform(audio()).andExpect(status().isOk());
+        }
+        for (int call = 0; call < 2; call++) {
+            mvc.perform(audio()).andExpect(status().isServiceUnavailable());
+        }
+        assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+        mvc.perform(audio()).andExpect(status().isServiceUnavailable());
+        assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.OPEN);
+        assertThat(breaker.getMetrics().getFailureRate()).isEqualTo(60.0f);
+        mvc.perform(audio()).andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.intent").value("CLARIFICATION_NEEDED"));
+        stub.server().verify();
+        assertThat(breaker.getMetrics().getNumberOfNotPermittedCalls()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void halfOpenProbeClosesOrReopensTheCircuit(boolean success) throws Exception {
+        breaker.transitionToOpenState();
+        breaker.transitionToHalfOpenState();
+        expectTranscription();
+        if (success) {
+            expectGroqClarification();
+        } else {
+            stub.server().expect(requestTo(CHAT)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+            stub.server().expect(requestTo(GEMINI)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        }
+
+        mvc.perform(audio()).andExpect(success ? status().isOk() : status().isServiceUnavailable());
+
+        assertThat(breaker.getState()).isEqualTo(success ? CircuitBreaker.State.CLOSED : CircuitBreaker.State.OPEN);
+        stub.server().verify();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = HttpStatus.class, names = {"UNAUTHORIZED", "BAD_REQUEST"})
+    void ignoresCredentialAndRequestErrors(HttpStatus error) throws Exception {
+        for (int call = 0; call < 5; call++) {
+            expectTranscription();
+            stub.server().expect(requestTo(CHAT)).andRespond(withStatus(error));
+        }
+        for (int call = 0; call < 5; call++) {
+            mvc.perform(audio()).andExpect(status().isServiceUnavailable());
+        }
+
+        assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+        assertThat(breaker.getMetrics().getNumberOfBufferedCalls()).isZero();
+        stub.server().verify();
     }
 
     @Test
@@ -148,6 +225,13 @@ class AudioFallbackHttpTest {
     private void expectTranscription() {
         stub.server().expect(requestTo(AUDIO))
                 .andRespond(withSuccess("{\"text\":\"" + TRANSCRIPT + "\"}", MediaType.APPLICATION_JSON));
+    }
+
+    private void expectGroqClarification() {
+        stub.server().expect(requestTo(CHAT)).andRespond(withSuccess(JSON.writeValueAsString(Map.of(
+                "choices", List.of(Map.of("index", 0, "finish_reason", "stop",
+                        "message", Map.of("role", "assistant", "content", CLARIFICATION))))),
+                MediaType.APPLICATION_JSON));
     }
 
     private static MockMultipartHttpServletRequestBuilder audio() {

@@ -2,6 +2,7 @@ package dio.budgeting.infrastructure.http;
 
 import com.jayway.jsonpath.JsonPath;
 import dio.budgeting.domain.TransactionType;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import dio.budgeting.infrastructure.persistence.repository.ConversationSessionJpaRepository;
 import dio.budgeting.infrastructure.persistence.repository.PendingTransactionJpaRepository;
 import dio.budgeting.infrastructure.persistence.repository.TransactionEntityRepository;
@@ -52,6 +53,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
@@ -81,6 +83,7 @@ class AiProposalDatesTest {
     @Autowired private ConversationSessionJpaRepository sessions;
     @Autowired private TransactionCharacterizationTest.MutableClock clock;
     @Autowired private GeminiStub gemini;
+    @Autowired private CircuitBreaker breaker;
     @MockitoBean private OpenAiChatModel comparisonGroq;
     @MockitoBean(name = "groqAudioInterpretationModel") private OpenAiChatModel groq;
     @MockitoBean(name = "groqAudioTranscriptionModel") private TranscriptionModel transcription;
@@ -91,7 +94,25 @@ class AiProposalDatesTest {
         proposals.deleteAll();
         sessions.deleteAll();
         clock.reset();
+        breaker.reset();
         gemini.server().reset();
+    }
+
+    @Test
+    void openCircuitWithoutFallbackKeepsThePublicErrorAndSkipsInterpretation() throws Exception {
+        breaker.transitionToOpenState();
+        when(transcription.transcribe(any(Resource.class))).thenReturn("Compra");
+
+        mvc.perform(multipart("/transactions/ai").file(audio()).with(authenticated(USER)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("AI_SERVICE_UNAVAILABLE"));
+
+        verify(transcription, times(1)).transcribe(any(Resource.class));
+        verifyNoInteractions(groq);
+        gemini.server().verify();
+        assertThat(breaker.getMetrics().getNumberOfNotPermittedCalls()).isEqualTo(1);
+        assertThat(proposals.count()).isZero();
+        assertThat(transactions.count()).isZero();
     }
 
     @Test

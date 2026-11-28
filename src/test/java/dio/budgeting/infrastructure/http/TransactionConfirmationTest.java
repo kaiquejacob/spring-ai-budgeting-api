@@ -1,5 +1,7 @@
 package dio.budgeting.infrastructure.http;
 
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+
 import dio.budgeting.application.conversation.ConversationSession;
 import dio.budgeting.application.conversation.ConversationSessionService;
 import dio.budgeting.application.proposal.ConfirmPendingTransactionUseCase;
@@ -59,7 +61,8 @@ class TransactionConfirmationTest {
         controller = new TransactionController(
                 persistUseCase,
                 null,
-                new ProcessTransactionAudioWithRetryUseCase(audioUseCase, null, clock, false),
+                new ProcessTransactionAudioWithRetryUseCase(
+                        audioUseCase, null, CircuitBreaker.ofDefaults("test-audio"), clock, false),
                 new HandleAiIntentUseCase(
                         null,
                         confirmPendingTransactionUseCase,
