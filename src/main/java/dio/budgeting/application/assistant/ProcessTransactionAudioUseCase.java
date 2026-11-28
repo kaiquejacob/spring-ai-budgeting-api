@@ -16,6 +16,7 @@ import org.springframework.ai.openai.api.ResponseFormat;
 import org.springframework.ai.retry.NonTransientAiException;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -34,18 +35,21 @@ public class ProcessTransactionAudioUseCase {
 
     private final TranscriptionModel transcriptionModel;
     private final ChatClient chatClient;
+    private final ChatClient audioChatClient;
     private final OpenAiChatOptions structuredAudioOptions;
     private static final Logger log =
             LoggerFactory.getLogger(ProcessTransactionAudioUseCase.class);
 
     public ProcessTransactionAudioUseCase(
-            TranscriptionModel transcriptionModel,
+            @Qualifier("groqAudioTranscriptionModel") TranscriptionModel transcriptionModel,
             @Qualifier("financialChatClient") ChatClient chatClient,
+            @Qualifier("groqAudioInterpretationClient") ChatClient audioChatClient,
             @Qualifier("groqChatOptions") OpenAiChatOptions groqChatOptions,
             @Value("${app.ai.chat.audio-json-schema-enabled:false}") boolean schemaEnabled
     ) {
         this.transcriptionModel = transcriptionModel;
         this.chatClient = chatClient;
+        this.audioChatClient = audioChatClient;
         this.structuredAudioOptions = schemaEnabled ? groqChatOptions.copy() : null;
         if (structuredAudioOptions != null) {
             structuredAudioOptions.setResponseFormat(ResponseFormat.builder()
@@ -59,11 +63,23 @@ public class ProcessTransactionAudioUseCase {
         }
     }
 
-    public TransactionAiResponse execute(Resource audio, ZonedDateTime reference) {
-        var transcription = transcriptionModel.transcribe(audio);
+    public String transcribe(Resource audio) {
+        return transcriptionModel.transcribe(audio);
+    }
+
+    public TransactionAiResponse interpretTranscription(String transcription, ZonedDateTime reference) {
         return interpret(() -> {
-            var request = chatClient.prompt()
-                    .user("""
+            var request = audioChatClient.prompt().user(transcriptionPrompt(transcription, reference));
+            if (structuredAudioOptions != null) {
+                request.options(structuredAudioOptions.copy());
+            }
+            var extraction = request.call().entity(EXTRACTION_CONVERTER);
+            return extraction == null ? null : extraction.toResponse(reference, EXTRACTION_MAPPER);
+        });
+    }
+
+    static String transcriptionPrompt(String transcription, ZonedDateTime reference) {
+        return """
                             Data local de referência: %s.
                             Em CREATE_TRANSACTION, envie description e category como texto e amountInCents como inteiro JSON.
                             Somente para CREATE_TRANSACTION, inclua type (INCOME ou EXPENSE) e occurredOn
@@ -74,13 +90,7 @@ public class ProcessTransactionAudioUseCase {
 
                             Transcrição:
                             %s
-                            """.formatted(reference.toLocalDate(), transcription));
-            if (structuredAudioOptions != null) {
-                request.options(structuredAudioOptions.copy());
-            }
-            var extraction = request.call().entity(EXTRACTION_CONVERTER);
-            return extraction == null ? null : extraction.toResponse(reference, EXTRACTION_MAPPER);
-        });
+                            """.formatted(reference.toLocalDate(), transcription);
     }
 
     public TransactionAiResponse interpret(String userMessage) {
@@ -96,6 +106,7 @@ public class ProcessTransactionAudioUseCase {
         } catch (
                 NonTransientAiException
                 | org.springframework.web.client.ResourceAccessException
+                | RestClientResponseException
                 | AiProcessingException exception
         ) {
             throw exception;
@@ -108,7 +119,7 @@ public class ProcessTransactionAudioUseCase {
         }
     }
 
-    private TransactionAiResponse validate(TransactionAiResponse response) {
+    static TransactionAiResponse validate(TransactionAiResponse response) {
         if (response == null || response.intent() == null) {
             return new TransactionAiResponse(
                     TransactionIntent.CLARIFICATION_NEEDED,
@@ -131,7 +142,7 @@ public class ProcessTransactionAudioUseCase {
         };
     }
 
-    private TransactionAiResponse normalizeNonActionable(TransactionAiResponse response) {
+    private static TransactionAiResponse normalizeNonActionable(TransactionAiResponse response) {
         return new TransactionAiResponse(
                 response.intent(),
                 null,
@@ -142,7 +153,7 @@ public class ProcessTransactionAudioUseCase {
                 "Não há uma proposta válida para confirmar. Gere uma nova proposta.");
     }
 
-    private TransactionAiResponse validateCreation(TransactionAiResponse response) {
+    private static TransactionAiResponse validateCreation(TransactionAiResponse response) {
         if (response.description() == null || response.description().isBlank()) {
             return clarification("Informe uma descrição para a transação.");
         }
@@ -158,7 +169,7 @@ public class ProcessTransactionAudioUseCase {
         return response;
     }
 
-    private TransactionAiResponse validateListing(TransactionAiResponse response) {
+    private static TransactionAiResponse validateListing(TransactionAiResponse response) {
         if (response.category() == null) {
             return clarification("Informe a categoria que deseja consultar.");
         }
@@ -166,7 +177,7 @@ public class ProcessTransactionAudioUseCase {
         return response;
     }
 
-    private TransactionAiResponse clarification(String message) {
+    static TransactionAiResponse clarification(String message) {
         return new TransactionAiResponse(
                 TransactionIntent.CLARIFICATION_NEEDED,
                 null,
@@ -177,7 +188,7 @@ public class ProcessTransactionAudioUseCase {
                 "Não há uma proposta válida para confirmar. Gere uma nova proposta.");
     }
 
-    private TransactionAiResponse validateSummary(TransactionAiResponse response) {
+    private static TransactionAiResponse validateSummary(TransactionAiResponse response) {
         if (response.category() == null) {
             return clarification("Informe a categoria que deseja consultar.");
         }
@@ -185,7 +196,7 @@ public class ProcessTransactionAudioUseCase {
         return response;
     }
 
-    private TransactionAiResponse normalizeRecentTransactions(TransactionAiResponse response) {
+    private static TransactionAiResponse normalizeRecentTransactions(TransactionAiResponse response) {
         return new TransactionAiResponse(
                 TransactionIntent.LIST_RECENT_TRANSACTIONS,
                 null,

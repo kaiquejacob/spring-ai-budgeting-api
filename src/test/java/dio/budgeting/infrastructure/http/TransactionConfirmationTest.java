@@ -59,7 +59,7 @@ class TransactionConfirmationTest {
         controller = new TransactionController(
                 persistUseCase,
                 null,
-                new ProcessTransactionAudioWithRetryUseCase(audioUseCase, clock),
+                new ProcessTransactionAudioWithRetryUseCase(audioUseCase, null, clock, false),
                 new HandleAiIntentUseCase(
                         null,
                         confirmPendingTransactionUseCase,
@@ -101,7 +101,7 @@ class TransactionConfirmationTest {
         when(sessionService.getOrCreate(session.id(), userId))
                 .thenReturn(session);
 
-        when(audioUseCase.execute(any(), any()))
+        when(audioUseCase.interpretTranscription(any(), any()))
                 .thenReturn(new TransactionAiResponse(
                         TransactionIntent.CONFIRM_PENDING,
                         null,

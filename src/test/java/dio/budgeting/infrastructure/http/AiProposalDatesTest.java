@@ -34,6 +34,7 @@ import org.springframework.test.web.client.match.MockRestRequestMatchers;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.ResourceAccessException;
 import tools.jackson.databind.json.JsonMapper;
 
 import javax.imageio.ImageIO;
@@ -80,8 +81,9 @@ class AiProposalDatesTest {
     @Autowired private ConversationSessionJpaRepository sessions;
     @Autowired private TransactionCharacterizationTest.MutableClock clock;
     @Autowired private GeminiStub gemini;
-    @MockitoBean private OpenAiChatModel groq;
-    @MockitoBean private TranscriptionModel transcription;
+    @MockitoBean private OpenAiChatModel comparisonGroq;
+    @MockitoBean(name = "groqAudioInterpretationModel") private OpenAiChatModel groq;
+    @MockitoBean(name = "groqAudioTranscriptionModel") private TranscriptionModel transcription;
 
     @BeforeEach
     void reset() {
@@ -90,6 +92,21 @@ class AiProposalDatesTest {
         sessions.deleteAll();
         clock.reset();
         gemini.server().reset();
+    }
+
+    @Test
+    void retriesGroqWithoutTranscribingAgain() throws Exception {
+        when(transcription.transcribe(any(Resource.class))).thenReturn("Compra");
+        when(groq.call(any(Prompt.class)))
+                .thenThrow(new ResourceAccessException("timeout", new java.net.SocketTimeoutException()))
+                .thenReturn(groqResponse("{" + CREATE_FIELDS + "}"));
+
+        mvc.perform(multipart("/transactions/ai").file(audio()).with(authenticated(USER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.confirmationToken").isString());
+
+        verify(transcription, times(1)).transcribe(any(Resource.class));
+        verify(groq, times(2)).call(any(Prompt.class));
     }
 
     @ParameterizedTest(name = "confirm by audio = {0}")
@@ -271,7 +288,7 @@ class AiProposalDatesTest {
     @Test
     void providerComparisonKeepsItsOriginalResponseContract() throws Exception {
         var result = "{" + CREATE_FIELDS + ",\"type\":\"TRANSFER\",\"occurredOn\":\"2026-12-31\"}";
-        when(groq.call(any(Prompt.class))).thenReturn(groqResponse(result));
+        when(comparisonGroq.call(any(Prompt.class))).thenReturn(groqResponse(result));
         gemini.server().expect(requestTo("https://gemini.example/models/test:generateContent"))
                 .andExpect(MockRestRequestMatchers.jsonPath("$.generationConfig.responseJsonSchema")
                         .doesNotHaveJsonPath())
@@ -288,7 +305,7 @@ class AiProposalDatesTest {
                 .andExpect(jsonPath("$.geminiResponse.occurredAt").doesNotHaveJsonPath());
         gemini.server().verify();
         var prompt = ArgumentCaptor.forClass(Prompt.class);
-        verify(groq).call(prompt.capture());
+        verify(comparisonGroq).call(prompt.capture());
         assertThat(prompt.getValue().getUserMessage().getText())
                 .contains("Comprei no mercado")
                 .doesNotContain("Data local de referência", "occurredOn", "occurredAt");

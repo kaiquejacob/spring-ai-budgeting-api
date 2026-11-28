@@ -86,14 +86,17 @@ class ProviderSchemaPayloadTest {
         }
 
         try (var context = context("app.ai.chat.audio-json-schema-enabled", enabled)) {
-            context.registerBean(TranscriptionModel.class, () -> transcription);
+            context.registerBean("groqAudioTranscriptionModel", TranscriptionModel.class, () -> transcription);
             context.registerBean("financialChatClient", ChatClient.class,
+                    () -> ChatClient.builder(model).defaultOptions(modelOptions).build());
+            context.registerBean("groqAudioInterpretationClient", ChatClient.class,
                     () -> ChatClient.builder(model).defaultOptions(modelOptions).build());
             context.registerBean("groqChatOptions", OpenAiChatOptions.class, () -> modelOptions);
             context.register(ProcessTransactionAudioUseCase.class);
             context.refresh();
             var useCase = context.getBean(ProcessTransactionAudioUseCase.class);
-            var result = useCase.execute(audio, ZonedDateTime.parse("2026-11-28T12:00:00Z"));
+            var result = useCase.interpretTranscription(useCase.transcribe(audio),
+                    ZonedDateTime.parse("2026-11-28T12:00:00Z"));
             if (enabled) {
                 assertThat(useCase.interpret("Compra").intent()).isEqualTo(TransactionIntent.CREATE_TRANSACTION);
             }

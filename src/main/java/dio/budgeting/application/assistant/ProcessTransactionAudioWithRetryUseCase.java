@@ -2,61 +2,106 @@ package dio.budgeting.application.assistant;
 
 import dio.budgeting.application.ai.AiProcessingException;
 import dio.budgeting.application.ai.TransactionAiResponse;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.HttpServerErrorException;
 
+import java.net.ConnectException;
+import java.net.SocketTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.time.Clock;
 import java.time.ZonedDateTime;
+import java.util.function.Supplier;
 
 @Service
 public class ProcessTransactionAudioWithRetryUseCase {
 
-    private static final Logger log =
-            LoggerFactory.getLogger(ProcessTransactionAudioWithRetryUseCase.class);
-
     private final ProcessTransactionAudioUseCase processTransactionAudioUseCase;
+    private final GeminiAudioInterpreter gemini;
     private final Clock clock;
+    private final boolean fallbackEnabled;
 
     public ProcessTransactionAudioWithRetryUseCase(
             ProcessTransactionAudioUseCase processTransactionAudioUseCase,
-            Clock clock
+            GeminiAudioInterpreter gemini,
+            Clock clock,
+            @Value("${app.ai.chat.audio-gemini-fallback-enabled:false}") boolean fallbackEnabled
     ) {
         this.processTransactionAudioUseCase = processTransactionAudioUseCase;
+        this.gemini = gemini;
         this.clock = clock;
+        this.fallbackEnabled = fallbackEnabled;
     }
 
     public TransactionAiResponse execute(Resource audio) {
         var reference = ZonedDateTime.now(clock);
         try {
-            return processTransactionAudioUseCase.execute(audio, reference);
-        } catch (ResourceAccessException exception) {
-            log.warn("Transient AI call failure. Retrying once.", exception);
-
-            try {
-                return processTransactionAudioUseCase.execute(audio, reference);
-            } catch (ResourceAccessException retryException) {
-                throw new AiProcessingException(
-                        "AI provider is unavailable after retry.",
-                        retryException
-                );
-            } catch (AiProcessingException retryException) {
-                throw retryException;
-            } catch (Exception retryException) {
-                throw new AiProcessingException(
-                        "Failed to process transaction audio.",
-                        retryException
-                );
+            var transcription = retryOnce(() -> processTransactionAudioUseCase.transcribe(audio));
+            if (!fallbackEnabled) {
+                return retryOnce(() -> processTransactionAudioUseCase.interpretTranscription(transcription, reference));
             }
+            return interpretWithFallback(transcription, reference);
         } catch (AiProcessingException exception) {
             throw exception;
-        } catch (Exception exception) {
+        } catch (RuntimeException exception) {
             throw new AiProcessingException(
                     "Failed to process transaction audio.",
                     exception
             );
         }
+    }
+
+    private TransactionAiResponse interpretWithFallback(String transcription, ZonedDateTime reference) {
+        try {
+            return processTransactionAudioUseCase.interpretTranscription(transcription, reference);
+        } catch (RuntimeException exception) {
+            if (!isFallbackFailure(exception)) {
+                throw exception;
+            }
+            try {
+                return gemini.interpret(transcription, reference);
+            } catch (RuntimeException fallbackFailure) {
+                throw new AiProcessingException("AI provider is unavailable after fallback.", fallbackFailure);
+            }
+        }
+    }
+
+    private static <T> T retryOnce(Supplier<T> attempt) {
+        try {
+            return attempt.get();
+        } catch (RuntimeException exception) {
+            if (!isRetryable(exception)) {
+                throw exception;
+            }
+            try {
+                return attempt.get();
+            } catch (RuntimeException retryFailure) {
+                if (isRetryable(retryFailure)) {
+                    throw new AiProcessingException("AI provider is unavailable after retry.", retryFailure);
+                }
+                throw retryFailure;
+            }
+        }
+    }
+
+    private static boolean isRetryable(RuntimeException exception) {
+        // The transcription model wraps transport exceptions in Spring AI 2.0.0-M4.
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ResourceAccessException) {
+                return true;
+            }
+        }
+        return isFallbackFailure(exception);
+    }
+
+    private static boolean isFallbackFailure(RuntimeException exception) {
+        var cause = NestedExceptionUtils.getMostSpecificCause(exception);
+        return cause instanceof SocketTimeoutException || cause instanceof HttpTimeoutException
+                || cause instanceof ConnectException || cause instanceof HttpServerErrorException.BadGateway
+                || cause instanceof HttpServerErrorException.ServiceUnavailable
+                || cause instanceof HttpServerErrorException.GatewayTimeout;
     }
 }

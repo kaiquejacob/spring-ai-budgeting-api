@@ -28,6 +28,7 @@ class ProcessTransactionAudioUseCaseTest {
         useCase = new ProcessTransactionAudioUseCase(
                 transcriptionModel,
                 chatClient,
+                chatClient,
                 OpenAiChatOptions.builder().build(),
                 false
         );
