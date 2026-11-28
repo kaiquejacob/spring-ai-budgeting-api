@@ -3,6 +3,7 @@ package dio.budgeting.infrastructure.http;
 import dio.budgeting.application.proposal.PendingTransactionException;
 import dio.budgeting.application.ai.AiProcessingException;
 import dio.budgeting.domain.InvalidTransactionException;
+import dio.budgeting.infrastructure.http.response.ErrorResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import dio.budgeting.application.conversation.SessionAccessDeniedException;
 import jakarta.validation.ConstraintViolationException;
@@ -211,6 +213,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                         "timestamp", clock.instant().toString()
                 )
         );
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
+            MaxUploadSizeExceededException exception, HttpHeaders headers, HttpStatusCode status, WebRequest request
+    ) {
+        return ResponseEntity.status(status).body(ErrorResponse.of(
+                status.value(), "PAYLOAD_TOO_LARGE", "O upload excede o tamanho permitido.", clock));
+    }
+
+    @ExceptionHandler(TransactionUpload.UnsupportedFormatException.class)
+    public ResponseEntity<ErrorResponse> handleUnsupportedUploadFormat(TransactionUpload.UnsupportedFormatException exception) {
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE).body(ErrorResponse.of(
+                HttpStatus.UNSUPPORTED_MEDIA_TYPE.value(), "UNSUPPORTED_MEDIA_TYPE", exception.getMessage(), clock));
     }
 
     @Override
