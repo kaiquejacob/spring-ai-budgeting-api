@@ -8,6 +8,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
@@ -146,12 +147,13 @@ public class ProcessReceiptImageUseCase {
                 );
             }
 
-            var transaction = objectMapper.readValue(
-                    text,
-                    AiTransactionExtraction.class
-            );
-
-            return validate(transaction == null ? null : transaction.toResponse(reference));
+            AiTransactionExtraction transaction = objectMapper.readerFor(AiTransactionExtraction.class)
+                    .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .readValue(text);
+            if (transaction == null || transaction.intent() == null) {
+                return clarification("Não foi possível identificar a transação no recibo.");
+            }
+            return transaction.toResponse(reference, objectMapper);
         } catch (Exception exception) {
             log.warn("Falha ao interpretar resposta do Gemini", exception);
 
@@ -159,27 +161,6 @@ public class ProcessReceiptImageUseCase {
                     "Não foi possível interpretar a resposta do recibo."
             );
         }
-    }
-
-    private TransactionAiResponse validate(TransactionAiResponse response) {
-        if (response == null || response.intent() == null) {
-            return clarification(
-                    "Não foi possível identificar a transação no recibo."
-            );
-        }
-
-        if (response.intent() == TransactionIntent.CREATE_TRANSACTION) {
-            if (response.description() == null
-                    || response.amountInCents() == null
-                    || response.amountInCents() <= 0
-                    || response.category() == null) {
-                return clarification(
-                        "Não foi possível extrair todos os dados do recibo."
-                );
-            }
-        }
-
-        return response;
     }
 
     private TransactionAiResponse clarification(String message) {

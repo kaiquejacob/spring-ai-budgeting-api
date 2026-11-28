@@ -8,16 +8,26 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.audio.transcription.TranscriptionModel;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.ai.retry.NonTransientAiException;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.ZonedDateTime;
 import java.util.function.Supplier;
 
 @Service
 public class ProcessTransactionAudioUseCase {
+
+    private static final JsonMapper EXTRACTION_MAPPER = JsonMapper.builder()
+            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .build();
+    private static final BeanOutputConverter<AiTransactionExtraction> EXTRACTION_CONVERTER =
+            new BeanOutputConverter<>(AiTransactionExtraction.class, EXTRACTION_MAPPER);
 
     private final TranscriptionModel transcriptionModel;
     private final ChatClient chatClient;
@@ -38,6 +48,7 @@ public class ProcessTransactionAudioUseCase {
             var extraction = chatClient.prompt()
                     .user("""
                             Data local de referência: %s.
+                            Em CREATE_TRANSACTION, envie description e category como texto e amountInCents como inteiro JSON.
                             Somente para CREATE_TRANSACTION, inclua type (INCOME ou EXPENSE) e occurredOn
                             (data civil no formato yyyy-MM-dd) quando houver evidência para cada campo.
                             Resolva datas relativas, como "ontem", a partir da data local de referência.
@@ -48,8 +59,8 @@ public class ProcessTransactionAudioUseCase {
                             %s
                             """.formatted(reference.toLocalDate(), transcription))
                     .call()
-                    .entity(AiTransactionExtraction.class);
-            return extraction == null ? null : extraction.toResponse(reference);
+                    .entity(EXTRACTION_CONVERTER);
+            return extraction == null ? null : extraction.toResponse(reference, EXTRACTION_MAPPER);
         });
     }
 

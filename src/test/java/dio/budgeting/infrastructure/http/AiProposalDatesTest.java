@@ -3,11 +3,14 @@ package dio.budgeting.infrastructure.http;
 import com.jayway.jsonpath.JsonPath;
 import dio.budgeting.domain.TransactionType;
 import dio.budgeting.infrastructure.persistence.repository.ConversationSessionJpaRepository;
+import dio.budgeting.infrastructure.persistence.repository.PendingTransactionJpaRepository;
 import dio.budgeting.infrastructure.persistence.repository.TransactionEntityRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.audio.transcription.TranscriptionModel;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -29,6 +32,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.match.MockRestRequestMatchers;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -39,6 +43,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static dio.budgeting.infrastructure.http.AuthenticatedTestSession.authenticated;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,6 +73,7 @@ class AiProposalDatesTest {
 
     @Autowired private MockMvc mvc;
     @Autowired private TransactionEntityRepository transactions;
+    @Autowired private PendingTransactionJpaRepository proposals;
     @Autowired private ConversationSessionJpaRepository sessions;
     @Autowired private TransactionCharacterizationTest.MutableClock clock;
     @Autowired private GeminiStub gemini;
@@ -77,6 +83,7 @@ class AiProposalDatesTest {
     @BeforeEach
     void reset() {
         transactions.deleteAll();
+        proposals.deleteAll();
         sessions.deleteAll();
         clock.reset();
         gemini.server().reset();
@@ -147,16 +154,18 @@ class AiProposalDatesTest {
                 .andExpect(jsonPath("$.createdTransaction.occurredAt").value("2026-11-20T03:00:00Z"));
     }
 
-    @Test
-    void omittedFieldsUseExpenseAndTheConfirmationInstant() throws Exception {
-        when(transcription.transcribe(any(Resource.class))).thenReturn("Gastei 25,90");
-        when(groq.call(any(Prompt.class))).thenReturn(groqResponse("{" + CREATE_FIELDS + "}"));
-        var proposal = mvc.perform(multipart("/transactions/ai").file(audio()).with(authenticated(USER)))
+    @ParameterizedTest(name = "receipt = {0}")
+    @ValueSource(booleans = {false, true})
+    void omittedFieldsUseExpenseAndTheConfirmationInstant(boolean receipt) throws Exception {
+        var proposal = mvc.perform(simulatedProposalRequest(receipt, "{" + CREATE_FIELDS + "}")
+                        .with(authenticated(USER)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.proposedTransaction.type").value("EXPENSE"))
                 .andExpect(jsonPath("$.proposedTransaction.occurredAt").doesNotExist())
                 .andReturn().getResponse().getContentAsString();
+        gemini.server().verify();
         assertThat(transactions.count()).isZero();
+        assertThat(proposals.count()).isEqualTo(1);
         clock.advanceSeconds(60);
         String token = JsonPath.read(proposal, "$.confirmationToken");
         mvc.perform(post("/transactions/{token}/confirm", token).with(authenticated(USER)))
@@ -181,6 +190,56 @@ class AiProposalDatesTest {
         assertThat(transactions.count()).isZero();
         assertThat(sessions.findAll()).singleElement()
                 .satisfies(session -> assertThat(session.getPendingConfirmationToken()).isNull());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidCreationOutputs")
+    void invalidCreationOutputDoesNotCreateAProposal(String scenario, boolean receipt, String output) throws Exception {
+        mvc.perform(simulatedProposalRequest(receipt, output).with(authenticated(USER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.intent").value("CLARIFICATION_NEEDED"))
+                .andExpect(jsonPath("$.confirmationToken").doesNotExist())
+                .andExpect(jsonPath("$.proposedTransaction").doesNotExist());
+        gemini.server().verify();
+        assertThat(proposals.count()).isZero();
+        assertThat(transactions.count()).isZero();
+        assertThat(sessions.findAll()).singleElement()
+                .satisfies(session -> assertThat(session.getPendingConfirmationToken()).isNull());
+    }
+
+    static Stream<Arguments> invalidCreationOutputs() {
+        var valid = "{" + CREATE_FIELDS.strip() + "}";
+        var outputs = Map.ofEntries(
+                Map.entry("malformed JSON", valid.substring(0, valid.length() - 1)),
+                Map.entry("trailing JSON", valid + "{}"),
+                Map.entry("text amount", valid.replace("2590", "\"2590\"")),
+                Map.entry("decimal amount", valid.replace("2590", "2590.5")),
+                Map.entry("amount out of range", valid.replace("2590", "9223372036854775808")),
+                Map.entry("zero amount", valid.replace("2590", "0")),
+                Map.entry("blank description", valid.replace("Compra", "   ")),
+                Map.entry("long description", valid.replace("Compra", "a".repeat(256))),
+                Map.entry("numeric description", valid.replace("\"Compra\"", "123")),
+                Map.entry("unknown category", valid.replace("GROCERIES", "UNKNOWN")),
+                Map.entry("numeric category", valid.replace("\"GROCERIES\"", "0")),
+                Map.entry("null type", valid.replace("}", ",\"type\":null}")),
+                Map.entry("null date", valid.replace("}", ",\"occurredOn\":null}")),
+                Map.entry("missing description", valid.replace("\"description\":\"Compra\",", "")),
+                Map.entry("missing amount", valid.replace("\"amountInCents\":2590,", "")),
+                Map.entry("missing category", valid.replace(",\"category\":\"GROCERIES\"", "")));
+        return outputs.entrySet().stream().flatMap(entry -> Stream.of(false, true)
+                .map(receipt -> Arguments.of((receipt ? "receipt: " : "audio: ") + entry.getKey(),
+                        receipt, entry.getValue())));
+    }
+
+    private MockMultipartHttpServletRequestBuilder simulatedProposalRequest(
+            boolean receipt, String output) throws Exception {
+        if (receipt) {
+            geminiReply(output, "2026-11-23");
+            return multipart("/transactions/ai/receipt").file(receipt());
+        }
+        when(transcription.transcribe(any(Resource.class))).thenReturn("Compra");
+        when(groq.call(any(Prompt.class))).thenReturn(groqResponse(output));
+        return multipart("/transactions/ai").file(audio());
     }
 
     @Test

@@ -45,7 +45,7 @@ public class Transaction {
             Instant occurredAt
     ) {
         this.userId = userId;
-        validate(description, amount, category);
+        validateDetails(description, amount, category);
 
         this.id = id;
         this.description = description;
@@ -57,7 +57,7 @@ public class Transaction {
         this.occurredAt = occurredAt;
     }
 
-    private void validate(String description, long amount, Category category) {
+    public static void validateDetails(String description, long amount, Category category) {
         if (description == null || description.isBlank()) {
             throw new InvalidTransactionException("Descrição é obrigatória");
         }
