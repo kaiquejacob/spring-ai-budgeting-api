@@ -1,0 +1,12 @@
+[
+  {"id":"q01","kind":"direta","question":"O que é um orçamento pessoal?","expectedIds":["bcb-orcamento"]},
+  {"id":"q02","kind":"direta","question":"Para que serve a reserva de emergência?","expectedIds":["cvm-reserva"]},
+  {"id":"q03","kind":"direta","question":"Qual a diferença entre juros simples e compostos?","expectedIds":["bcb-juros"]},
+  {"id":"q04","kind":"direta","question":"O que é CET?","expectedIds":["bcb-cet"]},
+  {"id":"q05","kind":"paráfrase","question":"Como organizar o que entra e sai no mês?","expectedIds":["bcb-orcamento"]},
+  {"id":"q06","kind":"paráfrase","question":"Preciso de dinheiro fácil de resgatar se eu perder a renda. Para que serve esse fundo?","expectedIds":["cvm-reserva"]},
+  {"id":"q07","kind":"paráfrase","question":"Por que uma taxa aplicada a um saldo que já cresceu faz a dívida acelerar?","expectedIds":["bcb-juros"]},
+  {"id":"q08","kind":"paráfrase","question":"Qual proposta de crédito pesa menos somando tarifas e impostos?","expectedIds":["bcb-cet"]},
+  {"id":"q09","kind":"fora do escopo","question":"Qual é a previsão do tempo para amanhã?","expectedIds":[]},
+  {"id":"q10","kind":"fora do escopo","question":"Como configurar autenticação de dois fatores no aplicativo?","expectedIds":[]}
+]
