@@ -3,8 +3,12 @@ package dio.budgeting.application.assistant;
 import dio.budgeting.application.ai.TransactionAiResponse;
 import dio.budgeting.application.ai.TransactionIntent;
 import dio.budgeting.domain.Category;
+import dio.budgeting.domain.InvalidTransactionException;
+import dio.budgeting.domain.Transaction;
+import dio.budgeting.domain.TransactionPeriodPreset;
 import dio.budgeting.domain.TransactionType;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
@@ -12,18 +16,20 @@ import java.time.format.DateTimeParseException;
 
 record AiTransactionExtraction(
         TransactionIntent intent,
-        String description,
-        Long amountInCents,
-        Category category,
-        TransactionAiResponse.AiPeriod period,
+        JsonNode description,
+        JsonNode amountInCents,
+        JsonNode category,
+        TransactionPeriodPreset period,
         String messageToUser,
         String s,
         JsonNode type,
         JsonNode occurredOn
 ) {
-    TransactionAiResponse toResponse(ZonedDateTime reference) {
+    TransactionAiResponse toResponse(ZonedDateTime reference, ObjectMapper mapper) {
         if (intent != TransactionIntent.CREATE_TRANSACTION) {
-            return new TransactionAiResponse(intent, description, amountInCents, category, period, messageToUser, s);
+            return new TransactionAiResponse(intent, mapper.treeToValue(description, String.class),
+                    mapper.treeToValue(amountInCents, Long.class), mapper.treeToValue(category, Category.class),
+                    period, messageToUser, s);
         }
 
         TransactionType transactionType;
@@ -50,8 +56,26 @@ record AiTransactionExtraction(
             }
         }
 
+        if (amountInCents == null || !amountInCents.isIntegralNumber() || !amountInCents.canConvertToLong()) {
+            return clarification("Informe um valor inteiro em centavos.");
+        }
+        var amount = amountInCents.longValue();
+        var transactionDescription = description != null && description.isString() ? description.stringValue() : null;
+        Category transactionCategory;
+        try {
+            transactionCategory = category != null && category.isString()
+                    ? Category.valueOf(category.stringValue()) : null;
+        } catch (IllegalArgumentException exception) {
+            return clarification("Informe uma categoria válida: " + Category.allowedNamesInPortuguese() + ".");
+        }
+        try {
+            Transaction.validateDetails(transactionDescription, amount, transactionCategory);
+        } catch (InvalidTransactionException exception) {
+            return clarification(exception.getMessage());
+        }
+
         var occurredAt = date == null ? null : date.atStartOfDay(reference.getZone()).toInstant();
-        return new TransactionAiResponse(intent, description, amountInCents, category, period,
+        return new TransactionAiResponse(intent, transactionDescription, amount, transactionCategory, period,
                 messageToUser, s, transactionType, occurredAt);
     }
 

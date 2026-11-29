@@ -1,8 +1,13 @@
 package dio.budgeting.application.conversation;
 
+import dio.budgeting.application.conversation.ConversationSessionStore.PendingState;
 import dio.budgeting.application.conversation.ConversationSessionStore.StoredSession;
+import dio.budgeting.domain.Category;
+import dio.budgeting.domain.TransactionPeriodPreset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -74,6 +79,25 @@ class ConversationSessionServiceTest {
 
         assertEquals(expiration, stored.expiresAt());
         verify(repository, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"TODAY", "YESTERDAY", "THIS_WEEK", "LAST_WEEK", "CURRENT_MONTH", "LAST_MONTH", "ALL_TIME"})
+    void shouldRestoreAndSaveExistingPeriodNames(String period) {
+        var userId = UUID.randomUUID();
+        var sessionId = UUID.randomUUID();
+        var pending = new PendingState("CREATE_TRANSACTION", "Compra", 1200L, Category.GROCERIES, period);
+        var stored = new StoredSession(sessionId, userId, TEST_INSTANT.plusSeconds(900),
+                pending, UUID.randomUUID(), Category.GROCERIES, period);
+        when(repository.findById(sessionId)).thenReturn(Optional.of(stored));
+
+        var session = service.getOrCreate(sessionId, userId);
+        assertEquals(TransactionPeriodPreset.valueOf(period), session.lastPeriod());
+        assertEquals(TransactionPeriodPreset.valueOf(period), session.pendingProposal().period());
+
+        clearInvocations(repository);
+        service.save(session);
+        verify(repository).save(stored);
     }
 
     @Test

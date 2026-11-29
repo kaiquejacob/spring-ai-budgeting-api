@@ -74,14 +74,19 @@ class MySqlMigrationTest {
     private static final String V6 = "V6__create_spring_ai_chat_memory.sql";
     private static final String V7 = "V7__create_conversation_exchanges.sql";
     private static final String V8 = "V8__index_pending_transactions_expires_at.sql";
+    private static final String V9 = "V9__add_user_display_name.sql";
     private static final Instant CHAT_TIME = Instant.parse("2026-11-27T15:00:00.123456Z");
     private static final String USER_FK = "fk_transaction_entity_user";
     private static final String LEGACY_USER_ID = "00000000000000000000000000000010";
     private static final UUID OWNER = UUID.fromString("00000000-0000-0000-0000-000000000010");
     private static final Instant OCCURRED_AT = Instant.parse("2025-01-02T03:00:00Z");
-    private static final String INSERT_USER = """
+    private static final String INSERT_LEGACY_USER = """
             INSERT INTO users (id, email, password_hash, created_at)
             VALUES (UNHEX(?), ?, 'fixture-hash', '2025-01-02 03:04:05.123456')
+            """;
+    private static final String INSERT_USER = """
+            INSERT INTO users (id, email, display_name, password_hash, created_at)
+            VALUES (UNHEX(?), ?, 'Conta de teste', 'fixture-hash', '2025-01-02 03:04:05.123456')
             """;
     private static final String INSERT_TRANSACTION = """
             INSERT INTO transaction_entity (id, user_id, amount, type)
@@ -391,7 +396,8 @@ class MySqlMigrationTest {
                     List.of("5", "SQL", V5, true),
                     List.of("6", "SQL", V6, true),
                     List.of("7", "SQL", V7, true),
-                    List.of("8", "SQL", V8, true));
+                    List.of("8", "SQL", V8, true),
+                    List.of("9", "SQL", V9, true));
             assertThat(jdbc.queryForList("""
                     SELECT column_name FROM information_schema.statistics
                     WHERE table_schema = DATABASE() AND table_name = 'pending_transactions'
@@ -409,6 +415,16 @@ class MySqlMigrationTest {
                     """, String.class)).containsExactly("binary(16)", "binary(16)");
 
             var email = "migration-test@example.invalid";
+            assertThat(jdbc.queryForMap("""
+                    SELECT COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.columns
+                    WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'display_name'
+                    """)).containsEntry("COLUMN_TYPE", "varchar(80)")
+                    .containsEntry("IS_NULLABLE", "NO").containsEntry("COLUMN_DEFAULT", null);
+            assertThatThrownBy(() -> jdbc.update(INSERT_LEGACY_USER, "00000000000000000000000000000001", email))
+                    .rootCause().isInstanceOfSatisfying(SQLException.class, failure -> {
+                        assertThat(failure.getErrorCode()).isEqualTo(1364);
+                        assertThat(failure.getMessage()).contains("display_name");
+                    });
             assertThat(jdbc.update(INSERT_USER, "00000000000000000000000000000001", email)).isEqualTo(1);
             assertThatThrownBy(() -> jdbc.update(INSERT_USER, "00000000000000000000000000000002", email))
                     .isInstanceOf(DuplicateKeyException.class)
@@ -461,9 +477,9 @@ class MySqlMigrationTest {
         Flyway.configure().dataSource(legacyDataSource).target("3").load().migrate();
         assertThat(history(jdbc)).hasSize(3);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class)).isZero();
-        assertThat(jdbc.update(INSERT_USER, LEGACY_USER_ID, "legacy-owner@example.invalid")).isEqualTo(1);
+        assertThat(jdbc.update(INSERT_LEGACY_USER, LEGACY_USER_ID, "legacy-owner@example.invalid")).isEqualTo(1);
 
-        try (var context = startApplication(mysql)) {
+        try (var context = startApplication(mysql, true)) {
             assertThat(context.getBean(EntityManagerFactory.class).isOpen()).isTrue();
             var migrations = history(jdbc);
             assertThat(migrations).satisfiesExactly(
@@ -497,9 +513,14 @@ class MySqlMigrationTest {
                     .containsExactlyInAnyOrder(Instant.parse("2025-01-02T03:04:05.123456Z"), null);
             System.out.println("Legacy MySQL history (version, type, script, success): " + migrations);
             System.out.println("Legacy MySQL: DDL matched V1 before baseline; owner fixture inserted after V3; "
-                    + "Hibernate validated; original rows preserved; both EXPENSE, "
+                    + "application read the original rows through V8; both EXPENSE, "
                     + "occurred_at = 2025-01-02T03:04:05.123456Z and NULL.");
         }
+
+        assertThatThrownBy(() -> Flyway.configure().dataSource(legacyDataSource).load().migrate())
+                .isInstanceOf(FlywayException.class).hasMessageContaining("chk_users_display_name_nonblank");
+        assertThat(jdbc.queryForList("SELECT HEX(id) FROM users", String.class)).containsExactly(LEGACY_USER_ID);
+        assertThat(jdbc.queryForList("SHOW COLUMNS FROM users LIKE 'display_name'")).isEmpty();
     }
 
     @Test
@@ -555,6 +576,11 @@ class MySqlMigrationTest {
     }
 
     private static ConfigurableApplicationContext startApplication(MySQLContainer container, Class<?>... extraSources) {
+        return startApplication(container, false, extraSources);
+    }
+
+    private static ConfigurableApplicationContext startApplication(MySQLContainer container, boolean legacy,
+                                                                   Class<?>... extraSources) {
         return new SpringApplicationBuilder(BudgetingApplication.class)
                 .sources(extraSources)
                 .web(WebApplicationType.NONE)
@@ -566,6 +592,8 @@ class MySqlMigrationTest {
                         "--spring.flyway.url=" + container.getJdbcUrl(),
                         "--spring.flyway.user=" + container.getUsername(),
                         "--spring.flyway.password=" + container.getPassword(),
+                        "--spring.flyway.target=" + (legacy ? "8" : "9"),
+                        "--spring.jpa.hibernate.ddl-auto=" + (legacy ? "none" : "validate"),
                         "--spring.docker.compose.enabled=false",
                         "--budgeting.proposal.cleanup.enabled=false");
     }

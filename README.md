@@ -11,7 +11,7 @@
 </p>
 
 <p>
-  Assistente financeiro multimodal com interface web e operações controladas pelo backend.
+  Assistente financeiro multimodal com interface web, operações controladas pelo backend e Educação financeira com fontes públicas.
 </p>
 
 </div>
@@ -35,24 +35,14 @@
 
 ## `SOBRE`
 
-Aplicação de gestão financeira desenvolvida em Java 25 com Spring Boot 4 e Spring AI, composta por uma API REST e uma interface web em HTML, CSS e JavaScript.
 
-Com uma conta, você pode consultar suas movimentações em linguagem natural e preparar registros financeiros a partir de áudios e imagens de recibos. O Spring Security gerencia cadastro, login e logout por sessão. As senhas são armazenadas com BCrypt, e o backend usa a identidade da sessão para acessar as transações da conta.
+Aplicação de gestão financeira em Java 25, Spring Boot 4 e Spring AI, com API REST, interface web e persistência no MySQL 8.4.
 
-- 🎙️ Processamento de áudio: transcrição com Whisper e interpretação da intenção com Groq.
-- 🧾 Análise de recibos: extração de descrição, valor e categoria com Gemini.
-- 💬 Chat financeiro: consultas por linguagem natural com ferramentas somente de leitura.
-- 🧠 Contexto conversacional: memória das mensagens recentes para interpretar perguntas de continuação.
-- ✅ Confirmação de propostas: revisão dos dados antes de registrar uma transação sugerida pela IA.
-- ⚖️ Comparação entre provedores: interpretação e latência de Groq e Gemini para a mesma mensagem.
-- 🖥️ Interface web: chat, envio de arquivos e confirmação sem depender de comandos cURL.
+- 💬 Consulte movimentações da sua conta em linguagem natural.
+- 🎙️ Envie áudios ou recibos para preparar transações e confirme os dados antes de registrar.
+- 📚 Tire dúvidas de Educação financeira com fontes públicas.
 
-As regras de negócio, os cálculos financeiros, o acesso ao banco e a persistência permanecem sob responsabilidade do backend.
-
-Os dados são armazenados em MySQL 8.4. O código está organizado em camadas de domínio, aplicação e infraestrutura, com uso de entidades, value objects e contratos de persistência.
-
-> Projeto de estudo e demonstração local. Use dados de demonstração.
-
+> Projeto de estudo e demonstração local. Use dados fictícios.
 
 ---
 
@@ -60,120 +50,118 @@ Os dados são armazenados em MySQL 8.4. O código está organizado em camadas de
 
 <div align="center">
 
-<img src="docs/images/interface.png" alt="Interface do Gestão Financeira IA" width="1100">
+
+<img src="docs/images/interface.png" alt="Assistente financeiro com compositor, sugestões e navegação lateral" width="1100">
 
 </div>
+
+Acesse `http://localhost:8080/`. Para começar, selecione **Criar conta**, preencha nome de exibição, e-mail e senha, e depois entre com e-mail e senha. Consulte o [DESIGN.md](DESIGN.md) para detalhes da interface.
 
 ### Tela de acesso
 
 <div align="center">
 
-<img src="docs/images/login.png" alt="Tela de login do Gestão Financeira" width="1100">
+<img src="docs/images/login.png" alt="Tela de login com campos de e-mail e senha" width="1100">
 
 </div>
 
-A interface é servida pelo próprio Spring Boot em `src/main/resources/static`, sem etapa de build. O JavaScript usa módulos ES em `static/js`, com a autenticação em `auth.js` e as requisições em `api.js`. Os tokens de design ficam em [`static/css/tokens.css`](src/main/resources/static/css/tokens.css). Consulte também o [DESIGN.md](DESIGN.md).
+### Cadastro
 
-1. Acesse `http://localhost:8080/`.
-2. Em **Criar conta**, informe seu e-mail e uma senha de pelo menos oito caracteres. Após o cadastro, a tela volta ao login com o e-mail preenchido.
-3. Digite a senha e selecione **Entrar**. Se já tiver conta, comece por este passo.
-4. Faça perguntas sobre suas movimentações ou envie um recibo ou áudio. Revise a proposta antes de confirmar o registro.
-5. Para encerrar a sessão, selecione **Sair** junto ao seu e-mail.
+<div align="center">
 
-**Recentes** lista as conversas da conta por data da última troca, da mais recente à mais antiga. Selecione uma conversa para ler suas perguntas e respostas em modo somente leitura. **Carregar mais** mostra outras conversas e **Carregar mais mensagens** exibe as próximas trocas do histórico. **Voltar ao assistente** retorna à área de envio de mensagens e arquivos.
+<img src="docs/images/cadastro.png" alt="Tela de cadastro com Nome de exibição, E-mail, Senha e controle Mostrar senha" width="1100">
 
-Formatos aceitos: recibos JPG/PNG e áudios MP3, M4A/WAV. Arquivos são processados por provedores externos de IA; evite dados pessoais desnecessários.
+</div>
+
+### Educação financeira
+
+Abra **Educação financeira** para consultar notas públicas do Banco Central e da CVM com fontes clicáveis. **Assistente** consulta as transações da conta e **Recentes** abre o histórico em modo somente leitura.
+
+<details>
+<summary>Ver captura</summary>
+
+<div align="center">
+
+<img src="docs/images/educacao-financeira.png" alt="Painel de Educação financeira com pergunta sobre orçamento, resposta e fonte do Banco Central" width="1100">
+
+</div>
+
+</details>
+
+### Envio de arquivos
+
+Até **9 MB por arquivo**. Recibos em **JPG, JPEG ou PNG** e áudios em **MP3, M4A ou WAV**.
 
 ---
 
 ## `FLUXO DA IA`
 
-```text
-                         INTERFACE WEB / API REST
-                                   |
-                 +-----------------+-----------------+
-                 |                 |                 |
-               Áudio             Recibo             Chat
-                 |                 |                 |
-          Groq / Whisper         Gemini        Groq + memória
-          Speech-to-Text     Extração de dados       |
-                 |                 |          Tool Calling
-            Groq (JSON)            |          somente leitura
-                 |                 |                 |
-                 +--------+--------+          Consultas no MySQL
-                          |                         |
-                   Validação Java             Resposta em texto
-                          |
-                +---------+----------+
-                |                    |
-             Consulta             Proposta
-                |                    |
-          Resultado da API     Token de confirmação
-                                     |
-                              Revisão do usuário
-                                     |
-                              Confirmação explícita
-                                     |
-                              Persistência no MySQL
-```
 
-O áudio pode representar uma consulta ou uma proposta de registro. O recibo é utilizado para extrair uma proposta de transação.
+| Entrada | Processamento |
+|---|---|
+| Áudio | Whisper transcreve. Groq interpreta a intenção. |
+| Recibo | Gemini extrai os dados da proposta. |
+| Chat financeiro | Groq usa memória de conversa e ferramentas somente de leitura. |
+| Educação financeira | Ollama recupera até três trechos com `bge-m3` e similaridade acima de `0,55`. Se houver evidência e modelo configurado, gera uma resposta com referências. |
 
-O chat financeiro utiliza ferramentas de consulta. Ele não registra transações por meio de ferramentas de escrita.
+O backend valida as propostas e registra a transação após confirmação. Veja [Propostas e confirmação](#propostas-e-confirmação).
+
+### Opções de áudio e recibo
+
+As três propriedades abaixo têm valor padrão `false`. Configure explicitamente `true` para habilitar cada opção.
+
+| Propriedade | Efeito ao habilitar |
+|---|---|
+| `app.ai.chat.audio-json-schema-enabled` | Envia o JSON Schema na interpretação do áudio pelo Groq. |
+| `app.gemini.receipt-json-schema-enabled` | Envia `responseJsonSchema` na requisição de extração do recibo ao Gemini. |
+| `app.ai.chat.audio-gemini-fallback-enabled` | Permite uma chamada ao Gemini para interpretar a mesma transcrição e a mesma data de referência quando o Groq sofre uma falha transitória ou o circuito bloqueia a interpretação. |
+
+
+Na interpretação de áudio do Groq, o circuito abre com três falhas transitórias em cinco chamadas contabilizadas. Após 30 segundos, permite uma chamada de teste. O Micrometer registra `ai.audio.provider.call` (contagem e duração), `ai.audio.fallback` e `ai.audio.circuit.blocked`. O Actuator expõe apenas `health` e `info` por padrão.
 
 ---
 
-
 ## `SESSÕES E MEMÓRIA`
 
-- **Sessão de login.** O Spring Security mantém a autenticação no servidor e a identifica pelo cookie `JSESSIONID`. É preciso fazer login novamente após reiniciar a aplicação.
-- **Sessão de conversa.** O MySQL armazena a sessão e seu vínculo com a conta. A validade é renovada por 15 minutos ao usar uma sessão válida. Uma nova mensagem enviada sem `sessionId`, com um ID inexistente ou com uma sessão expirada da própria conta inicia outra sessão. O ID de outra conta é recusado.
-- **Memória do modelo.** O chat usa uma janela de até 20 mensagens persistida via JDBC no MySQL, com a chave `userId:sessionId`. Essa janela dá contexto às perguntas de continuação. As ferramentas do backend consultam os valores financeiros novamente.
-- **Histórico da conta.** Cada troca de texto concluída com uma resposta não vazia é gravada no MySQL como pergunta e resposta. O dono pode consultar as trocas mesmo depois que a sessão de conversa expira ou que a aplicação reinicia, desde que esteja autenticado. Abrir o histórico para leitura não renova a sessão nem retoma a conversa.
+- **Login.** O Spring Security usa o cookie `JSESSIONID`. Após reiniciar a aplicação, faça login novamente.
+- **Conversa.** Reuse o `sessionId` no chat para manter o contexto. A validade é renovada por 15 minutos ao usar uma sessão válida da conta.
+- **Memória e histórico.** O MySQL persiste a janela de até 20 mensagens e as trocas de texto concluídas. O histórico continua acessível após expiração ou reinício. Perguntas de Educação financeira ficam fora do histórico.
 
 ### Propostas e confirmação
 
-As propostas são persistidas no MySQL e valem cinco minutos a partir da criação. Uma rotina remove periodicamente as propostas vencidas. O intervalo padrão é de cinco minutos e pode ser configurado com `budgeting.proposal.cleanup.interval`.
 
-O consumo do token e a gravação da transação ocorrem na mesma transação de banco. Repetir uma confirmação bem-sucedida retorna `404` e não duplica a movimentação. Se a gravação falhar, o rollback mantém o token disponível para uma nova tentativa enquanto ele estiver válido.
+O token da proposta vale cinco minutos. A limpeza de propostas vencidas roda a cada cinco minutos por padrão (`budgeting.proposal.cleanup.interval`). O consumo do token e a gravação são atômicos. Repetir uma confirmação concluída retorna `404`.
 
 ---
 
 ## `ENDPOINTS DA API`
 
-As rotas em `/transactions` e `/conversations` exigem uma sessão autenticada. O backend obtém o UUID da conta a partir da sessão.
+As rotas de transações, conversas e educação exigem autenticação. Consulte o [Swagger UI local](http://localhost:8080/swagger-ui/index.html) ou o [OpenAPI local](http://localhost:8080/v3/api-docs) após entrar.
 
 ### Autenticação e CSRF
 
 | Método e rota | Entrada | Resposta |
 |---|---|---|
 | `GET /auth/csrf` | Sem corpo, acessível antes do login | `200` com `{ "headerName": "X-CSRF-TOKEN", "token": "..." }` |
-| `POST /auth/register` | JSON com `email` e `password`, mais o header CSRF | `201` com `id` e `email`, `400` para dados inválidos ou `409` para e-mail duplicado |
+| `POST /auth/register` | JSON com `displayName`, `email` e `password`, mais o header CSRF | `201` com `id`, `email` e `displayName`, `400` para dados inválidos ou `409` para e-mail duplicado |
 | `POST /auth/login` | Formulário `application/x-www-form-urlencoded` com `email` e `password`, mais o header CSRF | `204` sem corpo, com renovação da sessão, ou `401` para credenciais inválidas |
-| `GET /auth/me` | Cookie de sessão | `200` com `id` e `email` ou `401` sem sessão autenticada |
+| `GET /auth/me` | Cookie de sessão | `200` com `id`, `email` e `displayName` ou `401` sem sessão autenticada |
 | `POST /auth/logout` | Cookie e header CSRF, sem corpo | `204` sem corpo, com encerramento da sessão |
 
-Preserve o cookie `JSESSIONID` nas requisições ao mesmo servidor. No navegador,
-o cookie é enviado pelo próprio navegador em requisições de mesma origem e tem
-os atributos `HttpOnly` e `SameSite=Lax`. Antes do primeiro POST, obtenha o
-token em `GET /auth/csrf` e envie-o no header indicado por `headerName`. O mesmo
-header vale para uploads multipart. Após login ou logout, descarte o token
-anterior e consulte `GET /auth/csrf` novamente antes da próxima escrita. Nas
-rotas de negócio, `401` indica ausência de sessão autenticada e uma escrita
-autenticada com CSRF ausente ou inválido recebe `403`.
+Use a mesma sessão para preservar o cookie `JSESSIONID`. Envie o token retornado por `GET /auth/csrf` no header indicado, inclusive em uploads. Renove o token após login ou logout. Uma sessão ausente recebe `401` nas rotas protegidas. Um POST autenticado com token inválido ou ausente recebe `403`.
 
-Exemplo com PowerShell 7 para cadastro, login, consulta da conta e envio de
-recibo. Use um e-mail novo para executar o cadastro pela primeira vez.
+O cadastro exige um `displayName` de 1 a 80 caracteres após aparar as extremidades. Exemplo no PowerShell 7, com um e-mail novo:
 
 ```powershell
 $base = 'http://localhost:8080'
+$displayName = Read-Host 'Nome de exibição'
 $email = Read-Host 'E-mail'
 $password = Read-Host 'Senha' -MaskInput
 $csrf = Invoke-RestMethod "$base/auth/csrf" -SessionVariable webSession
 $headers = @{ ($csrf.headerName) = $csrf.token }
 
 Invoke-RestMethod "$base/auth/register" -Method Post -WebSession $webSession -Headers $headers `
-    -ContentType 'application/json' -Body (@{ email = $email; password = $password } | ConvertTo-Json)
+    -ContentType 'application/json' -Body (@{ displayName = $displayName; email = $email; password = $password } | ConvertTo-Json)
 Invoke-RestMethod "$base/auth/login" -Method Post -WebSession $webSession -Headers $headers `
     -ContentType 'application/x-www-form-urlencoded' -Body @{ email = $email; password = $password }
 Remove-Variable password
@@ -181,12 +169,8 @@ Remove-Variable password
 Invoke-RestMethod "$base/auth/me" -WebSession $webSession
 $csrf = Invoke-RestMethod "$base/auth/csrf" -WebSession $webSession
 $headers = @{ ($csrf.headerName) = $csrf.token }
-Invoke-RestMethod "$base/transactions/ai/receipt" -Method Post -WebSession $webSession -Headers $headers `
-    -Form @{ file = Get-Item './recibo.png' }
 
 Invoke-RestMethod "$base/auth/logout" -Method Post -WebSession $webSession -Headers $headers
-$csrf = Invoke-RestMethod "$base/auth/csrf" -WebSession $webSession
-$headers = @{ ($csrf.headerName) = $csrf.token }
 ```
 
 ### Transações
@@ -202,34 +186,27 @@ $headers = @{ ($csrf.headerName) = $csrf.token }
 | Criar transação | `POST /transactions` |
 | Buscar por categoria | `GET /transactions/{category}` |
 
-Recursos auxiliares:
+Use `?sessionId=<UUID>` no endpoint de chat para [manter o contexto](#sessões-e-memória). No cadastro manual, `type` tem padrão `EXPENSE` e `occurredAt` tem padrão de instante de criação. Totais por período usam a data da ocorrência.
 
-| Recurso | Endereço |
-|---|---|
-| Interface web | `GET /` |
-| Health check (autenticado) | `GET /actuator/health` |
-| Swagger UI (autenticado) | `/swagger-ui.html` |
-| OpenAPI (autenticado) | `/v3/api-docs` |
+### Educação financeira na API
 
-Para manter o contexto de conversa, reutilize o `sessionId` retornado pela API
-na mesma conta. Esse parâmetro é separado do cookie de autenticação.
+Envie `POST /education/ask` com sessão, CSRF e JSON `{"question":"O que é CET?"}`. Perguntas em branco ou acima de 2.000 caracteres recebem HTTP `400`. O resultado traz `status`, `answer`, `references` e `passages`.
 
-```text
-POST /transactions/ai/chat?sessionId=UUID_DA_SESSAO
-```
+| HTTP | Estado | Resultado |
+|---|---|---|
+| `200` | `ANSWERED` | Resposta e fontes citadas. |
+| `200` | `INSUFFICIENT_EVIDENCE` | A busca não encontrou trechos acima do limiar. |
+| `200` | `ANSWER_NOT_GENERATED` | Trechos e fontes quando a geração está desativada, indisponível ou retorna uma resposta inválida. |
+| `503` | `SEARCH_UNAVAILABLE` | Busca local indisponível. É possível tentar novamente. |
 
 ### Histórico de conversas
 
-Os dois endpoints usam o cookie de sessão `JSESSIONID`. A paginação começa em `page=0` e o tamanho padrão é `size=20`. O parâmetro `page` aceita inteiros a partir de 0 e `size` aceita inteiros de 1 a 100. Valores fora desses limites retornam `400`.
+As rotas retornam `items`, `page`, `size` e `hasNext`. Use `page=0` e `size=20` por padrão. O tamanho aceito vai de 1 a 100.
 
-Em caso de sucesso, o HTTP `200` retorna um objeto com `items` (itens da página), `page` (índice da página), `size` (tamanho solicitado) e `hasNext` (indica se há outra página).
-
-| Endpoint | Campos em cada item de `items` |
+| Rota | Resultado |
 |---|---|
-| `GET /conversations` | `conversationId` (UUID), `preview` (até 80 caracteres da primeira pergunta) e `lastExchangeAt` (data e hora da última troca). Lista as conversas da conta com histórico, da troca mais recente para a mais antiga. |
-| `GET /conversations/{id}/messages` | `question` (pergunta), `answer` (resposta) e `exchangedAt` (data e hora da troca), em ordem cronológica. Retorna `404` se o ID for inexistente ou pertencer a outra conta. |
-
-Sem uma sessão autenticada, ambos retornam `401`.
+| `GET /conversations` | Conversas da conta, da troca mais recente à mais antiga. |
+| `GET /conversations/{id}/messages` | Perguntas e respostas em ordem cronológica. Retorna `404` para conversas inexistentes ou de outra conta. |
 
 ---
 
@@ -238,7 +215,7 @@ Sem uma sessão autenticada, ambos retornam `401`.
 ### Pré-requisitos
 
 - Docker e Docker Compose.
-- Chaves da [Groq](https://console.groq.com/) e do [Google AI Studio / Gemini](https://aistudio.google.com/).
+- Chaves da [Groq](https://console.groq.com/) e do [Google AI Studio / Gemini](https://aistudio.google.com/) para usar os recursos desses provedores.
 - Java 25 caso a aplicação seja executada localmente.
 
 ### Configuração
@@ -260,6 +237,8 @@ O arquivo `.env` contém segredos e não deve ser versionado.
 
 ### Aplicação e banco com Docker
 
+Use este caminho com o schema padrão `transaction` vazio. Para a demonstração em um schema separado, siga [Banco com Docker e aplicação local](#banco-com-docker-e-aplicação-local).
+
 ```bash
 docker compose --profile docker up --build -d
 ```
@@ -270,37 +249,55 @@ Acesse `http://localhost:8080/`. Para acompanhar os logs:
 docker compose logs -f app
 ```
 
-Após alterações no código, reconstrua a imagem com o mesmo comando.
-
 ### Banco com Docker e aplicação local
 
-Para uma instalação nova ou dados de demonstração, provisione o schema vazio
-`budgeting_login_dev` no MySQL do Compose e conceda acesso ao usuário da
-aplicação. O Flyway aplica V1 a V8 na inicialização. Para usar um banco com
-dados existentes, confira primeiro o [procedimento de migração](#migração-do-schema-mysql),
-incluindo a checagem de transações órfãs antes da V4.
 
-No PowerShell, inicie o serviço MySQL e aponte o Spring para o schema local:
+Provisione o [schema vazio de demonstração](#migração-do-schema-mysql) no MySQL do Compose e conceda acesso ao usuário da aplicação. No PowerShell:
 
 ```powershell
 docker compose up -d mysql
-.\gradlew.bat bootRun --args="--spring.docker.compose.enabled=false --spring.datasource.url=jdbc:mysql://localhost:3307/budgeting_login_dev"
+.\gradlew.bat bootRun --args="--spring.docker.compose.enabled=false --spring.datasource.url=jdbc:mysql://localhost:3307/budgeting_signup_dev"
 ```
 
-Se o usuário do schema for diferente do padrão local, configure
-`SPRING_DATASOURCE_USERNAME` e `SPRING_DATASOURCE_PASSWORD` no ambiente do processo.
 
-O `.env` é usado pelo Docker Compose, mas não é carregado automaticamente pelo `bootRun`. Configure as chaves no ambiente da IDE ou do processo.
+Se necessário, configure `SPRING_DATASOURCE_USERNAME` e `SPRING_DATASOURCE_PASSWORD` no processo. Configure também as chaves dos provedores usados. O `bootRun` usa o ambiente do processo. O Compose lê o `.env`.
 
-O fuso horário da aplicação é `America/Sao_Paulo`, configurado pela propriedade `app.timezone`.
+O fuso padrão é `America/Sao_Paulo` (`app.timezone`). Use uma única instância da API por porta.
 
-> Não execute a API local e o container da API simultaneamente na mesma porta.
+### Educação financeira com Ollama local
+
+
+Execute o Spring no host para acessar o Ollama em loopback. A aplicação inicia sem Ollama. A geração fica desativada até configurar o modelo.
+
+**Terminal 1 — Ollama em CPU.** Deixe o servidor aberto. Se a porta estiver em uso por outra instância do Ollama, encerre essa instância primeiro.
+
+```powershell
+$env:OLLAMA_HOST = '127.0.0.1:11434'
+$env:OLLAMA_NO_CLOUD = '1'
+$env:OLLAMA_LLM_LIBRARY = 'cpu'
+ollama serve
+```
+
+**Terminal 2 — modelos e Spring.** Na primeira configuração, baixe os modelos. O download inicial exige internet. Com os modelos instalados, a busca e a geração do RAG executam localmente.
+
+```powershell
+$env:OLLAMA_HOST = '127.0.0.1:11434'
+ollama pull bge-m3
+ollama pull qwen2.5:1.5b
+ollama list
+```
+
+Com o MySQL e o schema `budgeting_signup_dev` preparados conforme a seção anterior, execute o mesmo `bootRun` com o modelo de geração habilitado:
+
+```powershell
+.\gradlew.bat bootRun --args="--spring.docker.compose.enabled=false --spring.datasource.url=jdbc:mysql://localhost:3307/budgeting_signup_dev --education.ollama.generation-model=qwen2.5:1.5b"
+```
 
 ---
 
 ## `TESTES`
 
-`./gradlew test` roda sem Docker, sem MySQL e sem chaves de API, usando H2 em memória. Os testes que acessam o Groq só executam quando `GROQ_API_KEY` existe; chamadas de integração ao Gemini dependem de `GEMINI_API_KEY`.
+`./gradlew test` roda com H2 em memória, sem Docker, MySQL ou Ollama. Para executar sem chamadas a provedores externos, mantenha as chaves de IA fora do ambiente. Os testes opcionais que acessam o Groq exigem `GROQ_API_KEY`.
 
 ```bash
 ./gradlew test
@@ -309,121 +306,49 @@ O fuso horário da aplicação é `America/Sao_Paulo`, configurado pela propried
 No Windows:
 
 ```powershell
-.\gradlew.bat test
+.\gradlew.bat clean test --offline
 ```
 
-Os testes cobrem domínio, serviços, sessões, confirmação de propostas, memória do chat, validação de respostas e integrações selecionadas. A avaliação de prompts da Groq pode ser executada com:
+O modo `--offline` usa as dependências já presentes no cache do Gradle.
+
+A avaliação de prompts da Groq exige `GROQ_API_KEY`:
 
 ```bash
 ./gradlew groqEvaluationTest
 ```
 
-Essa tarefa exige `GROQ_API_KEY` no ambiente do processo.
+### Verificações de IA na Fase 5
+
+- **Provedores simulados.** A suíte padrão cobre os payloads de Groq e Gemini, schema opcional, fallback, circuit breaker e métricas de áudio. Os testes de Educação financeira simulam busca e geração por HTTP local e verificam autenticação, CSRF, citações e falhas.
+- **Ollama real.** Na validação do endpoint com `bge-m3` e `qwen2.5:1.5b`, as perguntas sobre CET e orçamento retornaram respostas com fontes. A pergunta sobre previsão do tempo retornou `INSUFFICIENT_EVIDENCE`. A primeira resposta de CET levou cerca de 25 segundos em CPU, incluindo a indexação inicial.
+
+Para avaliar a recuperação semântica separadamente, deixe o Ollama ativo em `127.0.0.1:11434` com `bge-m3` instalado. A tarefa compara a busca semântica com a busca por palavras-chave e usa apenas o modelo de embeddings.
+
+```powershell
+.\gradlew.bat educationSemanticEvaluation --offline
+```
 
 
 ### Migração do schema MySQL
 
-Em um banco vazio, o Flyway aplica da V1 à V8 na inicialização e o Hibernate
-valida o schema. Em um banco legado, a V1 só pode ser marcada como baseline
-depois da conferência abaixo. O baseline automático fica desativado. A V2
-preenche `type` com `EXPENSE` e copia `created_at` para `occurred_at`, inclusive
-quando o valor histórico é nulo.
+Em um schema vazio, o Flyway aplica V1 a V9 na inicialização. Para a demonstração, use um schema novo, como `budgeting_signup_dev`. Bancos com contas antigas sem nome de exibição exigem tratamento próprio para chegar à V9.
 
-A V5 cria a tabela de propostas pendentes, a V6 cria a tabela JDBC de memória do modelo, a V7 cria o histórico de trocas e a V8 indexa `pending_transactions.expires_at` para a limpeza periódica.
+A suíte abaixo usa MySQL 8.4 descartável via Testcontainers e exige Docker.
 
-No cadastro manual, `POST /transactions` aceita `type` (`INCOME` ou `EXPENSE`)
-e `occurredAt` (instante ISO 8601, como `2026-11-22T15:00:00Z`). Quando
-omitidos, o padrão é `EXPENSE` e o instante de criação. Os totais por período
-usam a data de ocorrência e as transações recentes são ordenadas pela criação.
-
-Para demonstrar os cenários em MySQL 8.4 descartável, execute
-`./gradlew mysqlMigrationTest` (`.\gradlew.bat mysqlMigrationTest` no Windows).
-O Testcontainers cria bancos isolados, aplica V1 a V8 no banco vazio, demonstra
-o baseline seguido da migração de um legado com conta correspondente e verifica
-que uma transação órfã impede a V4 sem perder a linha. A suíte também cobre
-reinício, isolamento, concorrência, rollback e a fronteira da limpeza de propostas.
-O comando exige Docker disponível e falha se o Docker estiver indisponível.
-
-Para preparar um banco legado, pause as escritas e confirme host, porta, schema
-e usuário com a mesma conexão que será usada pelo Flyway. Nos exemplos Bash,
-preencha `DB_HOST`, `DB_PORT`, `DB_USER` e `DB_NAME` com o destino conferido.
-Use `mysql_config_editor` para configurar o login path `budgeting-baseline`.
-
-```bash
-mysql_target=(--login-path=budgeting-baseline --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USER")
-mysql "${mysql_target[@]}" "$DB_NAME" -e 'SELECT DATABASE(), @@hostname, @@port, @@server_uuid, CURRENT_USER(); SHOW TABLES;'
-mysqldump "${mysql_target[@]}" --single-transaction --no-tablespaces --set-gtid-purged=OFF --result-file=budgeting-before-flyway.sql "$DB_NAME"
+```powershell
+.\gradlew.bat mysqlMigrationTest
 ```
 
-Valide o backup restaurando-o em outro banco descartável. Provisione também um
-schema vazio em MySQL 8.4 com os mesmos padrões de charset e collation. Com a
-CLI apontada para esse schema descartável, execute
-`flyway -locations=filesystem:src/main/resources/db/migration -target=1 migrate`.
-Compare o `SHOW CREATE TABLE` das duas tabelas do legado com o da V1,
-incluindo colunas, tipos, nulabilidade, chaves, índices, UUIDs, enums e precisão
-dos timestamps. Com `mysql_reference` configurado para o destino descartável
-no login path `budgeting-reference` e `REFERENCE_DB` definido para o schema migrado:
-
-```bash
-mysql_reference=(--login-path=budgeting-reference)
-ddl='SHOW CREATE TABLE conversation_sessions; SHOW CREATE TABLE transaction_entity;'
-mysql "${mysql_target[@]}" --batch --raw --skip-column-names "$DB_NAME" -e "$ddl" > legacy-schema.sql
-mysql "${mysql_reference[@]}" --batch --raw --skip-column-names "$REFERENCE_DB" -e "$ddl" > v1-schema.sql
-diff -u v1-schema.sql legacy-schema.sql
-```
-
-Prossiga somente se os schemas coincidirem e o legado ainda não tiver a tabela
-`flyway_schema_history`. Use a CLI do Flyway da mesma versão resolvida pelo
-Gradle (`./gradlew dependencyInsight --dependency flyway-core --configuration runtimeClasspath`).
-Configure `FLYWAY_USER` e `FLYWAY_PASSWORD` no ambiente da sessão para o destino
-conferido e execute a partir da raiz do repositório:
-
-```bash
-export FLYWAY_URL="jdbc:mysql://${DB_HOST}:${DB_PORT}/${DB_NAME}"
-flyway -locations=filesystem:src/main/resources/db/migration -baselineVersion=1 baseline
-flyway -locations=filesystem:src/main/resources/db/migration info
-mysql "${mysql_target[@]}" "$DB_NAME" -e 'SELECT version, type, success FROM flyway_schema_history ORDER BY installed_rank;'
-```
-
-Confira a linha `1 / BASELINE / 1` e aplique até a V3 para verificar se há
-transações órfãs antes da V4. Em um banco já migrado até a V3, comece pela
-conferência de órfãos.
-
-```bash
-flyway -locations=filesystem:src/main/resources/db/migration -target=3 migrate
-mysql "${mysql_target[@]}" "$DB_NAME" -e '
-  SELECT HEX(t.user_id) AS user_id, COUNT(*) AS transactions
-  FROM transaction_entity t
-  LEFT JOIN users u ON u.id = t.user_id
-  WHERE u.id IS NULL
-  GROUP BY t.user_id;'
-```
-
-A V4 exige que cada `transaction_entity.user_id` corresponda ao `users.id` de
-uma conta existente. A consulta deve retornar zero linhas antes de aplicar a
-V4. Se houver órfãos, interrompa a migração até identificar e provisionar as
-contas reais com os UUIDs correspondentes. A V4 não altera as transações e
-restringe a exclusão de contas que possuem transações.
-
-Com o pré-requisito atendido, inicie a aplicação no mesmo destino para aplicar
-as migrações pendentes até a V8 e validar o schema com o Hibernate. Antes de
-retomar as escritas, confira em `flyway_schema_history` as versões 2 a 8 com
-`type = SQL` e `success = 1`. Se você marcou a V1 como baseline, confira também
-a linha `1 / BASELINE / 1`. Compare as colunas
-originais com o backup e confira o preenchimento de `type` e `occurred_at`.
-
-Para dados de demonstração, use o schema vazio `budgeting_login_dev` conforme
-[a configuração local](#banco-com-docker-e-aplicação-local). Cadastre uma conta
-pela interface e use-a para criar transações.
+Consulte o [guia de migração legado até a V8](docs/mysql-migration-legacy.md).
 
 ---
 
 ## `LIMITAÇÕES CONHECIDAS`
 
-- A sessão de login fica no servidor e exige novo login após reiniciar a aplicação.
-- O histórico disponível na interface é somente leitura. O contexto enviado ao modelo é limitado à janela de 20 mensagens.
+- O login expira ao reiniciar a aplicação. O [histórico e a memória](#sessões-e-memória) persistem no MySQL.
 - O áudio é enviado como arquivo; não há gravação pelo microfone.
-- Respostas, disponibilidade e limites dependem dos provedores externos.
+- Chat, áudio e recibos dependem da disponibilidade e dos limites dos provedores configurados.
+- Educação financeira cobre os temas das notas públicas incluídas na base. A latência depende do hardware e tende a ser maior na primeira consulta, quando o índice e os modelos ainda precisam ser carregados.
 - A IA pode interpretar informações incorretamente; revise toda proposta antes de confirmar.
 
 ---
@@ -438,6 +363,7 @@ src/main/java/dio/budgeting/
 │   ├── proposal/            # Propostas pendentes e confirmação
 │   ├── conversation/        # Sessões, chat financeiro e ferramentas
 │   ├── assistant/           # Intenções, áudio, recibos e categorias
+│   ├── education/           # Recuperação semântica e respostas com fontes
 │   └── ai/                  # Contratos de IA e provedores de texto
 └── infrastructure/
     ├── ai/                  # Configurações e integrações
@@ -446,6 +372,7 @@ src/main/java/dio/budgeting/
     └── time/                # Relógio e fuso horário
 
 src/main/resources/
+├── education/               # Notas públicas de educação financeira
 ├── prompts/                 # Instruções dos modelos
 └── static/                  # Interface web
 ```
@@ -469,6 +396,9 @@ O estudo Groq × Gemini está disponível em [`docs/ai-provider-comparison.md`](
 [x] Confirmação atômica com token persistido e proteção contra duplicidade
 [ ] Gravação de áudio pelo navegador
 [x] Consulta de conversas anteriores em modo somente leitura
+[x] Educação financeira no desktop e no celular, com busca local e fontes
+[x] Schemas opcionais para interpretação de áudio e extração de recibos
+[x] Fallback opt-in, circuit breaker e métricas na interpretação de áudio
 [ ] Dashboard com gráficos
 [ ] Testes automatizados da interface
 ```
@@ -485,8 +415,8 @@ O estudo Groq × Gemini está disponível em [`docs/ai-provider-comparison.md`](
 Language  : JAVA 25
 Framework : SPRING BOOT 4 & SPRING AI
 Frontend  : HTML, CSS & JAVASCRIPT
-AI        : GROQ + GEMINI + WHISPER
-Memory    : MESSAGE WINDOW / IN-MEMORY
+AI        : GROQ + GEMINI + WHISPER + OLLAMA LOCAL
+Memory    : MESSAGE WINDOW / MYSQL JDBC
 Database  : MYSQL 8.4
 Runtime   : DOCKER
 Testing   : JUNIT 5 & MOCKITO

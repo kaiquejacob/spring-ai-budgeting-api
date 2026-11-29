@@ -11,11 +11,15 @@ const status = document.querySelector("#access-status");
 const error = document.querySelector("#access-error");
 const retry = document.querySelector("#access-retry");
 const form = document.querySelector("#access-form");
+const nameField = document.querySelector("#access-name-field");
+const displayName = document.querySelector("#access-display-name");
 const email = document.querySelector("#access-email");
 const password = document.querySelector("#access-password");
+const passwordOptions = document.querySelector("#access-password-options");
+const passwordToggle = document.querySelector("#access-password-toggle");
 const submit = document.querySelector("#access-submit");
 const switchMode = document.querySelector("#access-switch");
-const userEmail = document.querySelector("#user-email");
+const userName = document.querySelector("#user-name");
 const avatar = document.querySelector("#user-avatar");
 const logoutButton = document.querySelector("#logout");
 
@@ -27,20 +31,33 @@ function feedback(node, message = "") {
     node.hidden = !message;
 }
 
+function setPasswordVisible(visible) {
+    password.type = visible ? "text" : "password";
+    passwordToggle.textContent = visible ? "Ocultar senha" : "Mostrar senha";
+}
+
 function setMode(createAccount) {
     registering = createAccount;
     title.textContent = registering ? "Crie sua conta" : "Entre no seu assistente";
-    submit.textContent = registering ? "Criar conta" : "Entrar";
+    submit.textContent = registering ? "Criar minha conta" : "Entrar";
     switchMode.textContent = registering ? "Voltar para entrar" : "Criar conta";
     password.autocomplete = registering ? "new-password" : "current-password";
+    nameField.hidden = !registering;
+    displayName.disabled = !registering;
+    displayName.required = registering;
+    displayName.value = "";
+    passwordOptions.hidden = !registering;
     if (registering) {
         password.minLength = 8;
         password.maxLength = 72;
+        password.setAttribute("aria-describedby", "access-password-hint");
     } else {
         password.removeAttribute("minlength");
         password.removeAttribute("maxlength");
+        password.removeAttribute("aria-describedby");
     }
     password.value = "";
+    setPasswordVisible(false);
     feedback(error);
     feedback(status);
 }
@@ -55,9 +72,9 @@ function showLogin(message = "") {
 
 function showAccount(account) {
     state.accountSession = new AbortController();
-    userEmail.textContent = account.email;
-    userEmail.title = account.email;
-    avatar.textContent = account.email[0].toUpperCase();
+    userName.textContent = account.displayName;
+    userName.title = account.displayName;
+    avatar.textContent = String.fromCodePoint(account.displayName.codePointAt(0)).toLocaleUpperCase("pt-BR");
     logoutButton.disabled = false;
     form.reset();
     access.hidden = true;
@@ -73,8 +90,8 @@ function endSession(message) {
     app.hidden = true;
     clearHistory();
     clearConversation();
-    userEmail.textContent = "";
-    userEmail.removeAttribute("title");
+    userName.textContent = "";
+    userName.removeAttribute("title");
     avatar.textContent = "";
     form.reset();
     access.hidden = false;
@@ -119,8 +136,9 @@ export function initializeAuth() {
     retry.addEventListener("click", restoreSession);
     switchMode.addEventListener("click", () => {
         setMode(!registering);
-        email.focus();
+        (registering ? displayName : email).focus();
     });
+    passwordToggle.addEventListener("click", () => setPasswordVisible(password.type === "password"));
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
         if (submitting) return;
@@ -134,9 +152,10 @@ export function initializeAuth() {
         const submittedEmail = email.value;
         const submittedPassword = password.value;
         password.value = "";
+        setPasswordVisible(false);
         try {
             if (registering) {
-                const account = await registerAccount(submittedEmail, submittedPassword);
+                const account = await registerAccount(submittedEmail, submittedPassword, displayName.value.trim());
                 email.value = account.email;
                 showLogin("Conta criada. Entre com sua senha.");
             } else {

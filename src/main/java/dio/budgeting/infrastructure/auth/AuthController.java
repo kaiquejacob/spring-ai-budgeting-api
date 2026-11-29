@@ -38,8 +38,8 @@ class AuthController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A senha deve ter até 72 bytes em UTF-8.");
         }
         try {
-            var account = accounts.register(request.email(), request.password());
-            return new AccountResponse(account.id(), account.email());
+            var account = accounts.register(request.email(), request.displayName(), request.password());
+            return new AccountResponse(account.id(), account.email(), account.displayName());
         } catch (AccountService.DuplicateEmailException exception) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "E-mail já cadastrado.");
         }
@@ -47,7 +47,7 @@ class AuthController {
 
     @GetMapping("/me")
     AccountResponse me(@AuthenticationPrincipal AccountPrincipal principal) {
-        return new AccountResponse(principal.getId(), principal.getUsername());
+        return new AccountResponse(principal.getId(), principal.getUsername(), principal.getDisplayName());
     }
 
     @GetMapping("/csrf")
@@ -57,11 +57,13 @@ class AuthController {
     }
 
     record RegisterRequest(
+            @NotBlank @Size(max = 80) String displayName,
             @NotBlank @Email @Size(max = 255) String email,
             @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
             @NotBlank @Size(min = 8, max = 72) String password
     ) {
         RegisterRequest {
+            displayName = displayName == null ? null : displayName.strip();
             email = AccountService.normalizeEmail(email);
         }
 
@@ -71,7 +73,7 @@ class AuthController {
         }
     }
 
-    record AccountResponse(UUID id, String email) {
+    record AccountResponse(UUID id, String email, String displayName) {
     }
 
     record CsrfResponse(String headerName, String token) {

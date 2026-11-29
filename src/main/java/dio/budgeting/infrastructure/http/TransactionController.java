@@ -130,6 +130,7 @@ public class TransactionController {
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "sessionId", required = false) UUID sessionId
     ) {
+        TransactionUpload.AUDIO.validate(file);
         var session = conversationSessionService.getOrCreate(sessionId, userId);
 
         var rawAiResponse = processTransactionAudioWithRetryUseCase.execute(
@@ -225,6 +226,7 @@ public class TransactionController {
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "sessionId", required = false) UUID sessionId
     ) {
+        TransactionUpload.RECEIPT.validate(file);
         var session = conversationSessionService.getOrCreate(sessionId, userId);
 
         var aiResponse = processReceiptImageUseCase.execute(

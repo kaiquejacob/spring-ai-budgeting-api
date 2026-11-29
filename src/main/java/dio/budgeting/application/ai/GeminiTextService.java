@@ -1,11 +1,8 @@
 package dio.budgeting.application.ai;
 
-import dio.budgeting.infrastructure.ai.GeminiProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
@@ -17,8 +14,7 @@ public class GeminiTextService {
     private static final Logger log =
             LoggerFactory.getLogger(GeminiTextService.class);
 
-    private final GeminiProperties geminiProperties;
-    private final RestClient restClient;
+    private final GeminiContentClient gemini;
     private final ObjectMapper objectMapper;
 
     private static final String GEMINI_INTERPRETATION_PROMPT = """
@@ -75,17 +71,11 @@ public class GeminiTextService {
             """;
 
     public GeminiTextService(
-            GeminiProperties geminiProperties,
-            RestClient.Builder restClientBuilder,
+            GeminiContentClient gemini,
             ObjectMapper objectMapper
     ) {
-        this.geminiProperties = geminiProperties;
+        this.gemini = gemini;
         this.objectMapper = objectMapper;
-
-        this.restClient = restClientBuilder
-                .baseUrl(geminiProperties.baseUrl())
-                .defaultHeader("x-goog-api-key", geminiProperties.apiKey())
-                .build();
     }
 
     public TransactionAiResponse interpret(String userMessage) {
@@ -111,13 +101,7 @@ public class GeminiTextService {
                         )
                 );
 
-                var response = restClient.post()
-                        .uri("/models/{model}:generateContent",
-                                geminiProperties.model())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(requestBody)
-                        .retrieve()
-                        .body(String.class);
+                var response = gemini.generateContent(requestBody);
 
                 return parseResponse(response);
             } catch (org.springframework.web.client.HttpServerErrorException

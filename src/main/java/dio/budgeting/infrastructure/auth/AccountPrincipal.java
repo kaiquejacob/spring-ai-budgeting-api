@@ -12,13 +12,19 @@ public final class AccountPrincipal extends User {
     private static final long serialVersionUID = 1L;
 
     private final UUID id;
+    private final String displayName;
 
-    public AccountPrincipal(UUID id, String email, String passwordHash) {
+    public AccountPrincipal(UUID id, String email, String displayName, String passwordHash) {
         super(email, passwordHash, List.of());
         this.id = id;
+        this.displayName = displayName;
     }
 
     public UUID getId() {
         return id;
+    }
+
+    public String getDisplayName() {
+        return displayName;
     }
 }

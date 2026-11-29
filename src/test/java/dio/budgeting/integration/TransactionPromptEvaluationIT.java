@@ -1,9 +1,9 @@
 package dio.budgeting.integration;
 
 import dio.budgeting.application.assistant.ProcessTransactionAudioUseCase;
-import dio.budgeting.application.ai.TransactionAiResponse;
 import dio.budgeting.application.ai.TransactionIntent;
 import dio.budgeting.domain.Category;
+import dio.budgeting.domain.TransactionPeriodPreset;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,7 +40,7 @@ class TransactionPromptEvaluationIT {
             TransactionIntent expectedIntent,
             Category expectedCategory,
             Long expectedAmountInCents,
-            TransactionAiResponse.AiPeriod expectedPeriod
+            TransactionPeriodPreset expectedPeriod
     ) throws InterruptedException {
 
         Thread.sleep(5000);

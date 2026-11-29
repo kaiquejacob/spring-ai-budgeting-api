@@ -26,8 +26,8 @@ class AccountService implements UserDetailsService {
         return email == null ? null : email.strip().toLowerCase(Locale.ROOT);
     }
 
-    Account register(String email, String password) {
-        var account = new Account(email, passwords.encode(password), clock.instant());
+    Account register(String email, String displayName, String password) {
+        var account = new Account(email, displayName, passwords.encode(password), clock.instant());
         try {
             return accounts.saveAndFlush(account);
         } catch (DataIntegrityViolationException exception) {
@@ -41,7 +41,8 @@ class AccountService implements UserDetailsService {
     @Override
     public AccountPrincipal loadUserByUsername(String email) {
         return accounts.findByEmail(normalizeEmail(email))
-                .map(account -> new AccountPrincipal(account.id(), account.email(), account.passwordHash()))
+                .map(account -> new AccountPrincipal(
+                        account.id(), account.email(), account.displayName(), account.passwordHash()))
                 .orElseThrow(() -> new UsernameNotFoundException("Credenciais inválidas."));
     }
 

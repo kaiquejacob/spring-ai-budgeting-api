@@ -10,6 +10,7 @@ import dio.budgeting.application.transaction.ListRecentTransactionsUseCase;
 import dio.budgeting.application.transaction.SumTransactionsByCategoryUseCase;
 import dio.budgeting.application.transaction.TransactionOutput;
 import dio.budgeting.domain.Category;
+import dio.budgeting.domain.TransactionPeriodPreset;
 import dio.budgeting.infrastructure.persistence.repository.ConversationSessionJpaRepository;
 import dio.budgeting.infrastructure.persistence.repository.TransactionEntityRepository;
 import com.jayway.jsonpath.JsonPath;
@@ -152,14 +153,14 @@ class TransactionCharacterizationTest {
                 .andExpect(status().isCreated());
 
         var user = UUID.fromString(USER_1);
-        assertEquals(1200L, sumTransactions.execute(user, Category.GROCERIES, TransactionAiResponse.AiPeriod.YESTERDAY));
+        assertEquals(1200L, sumTransactions.execute(user, Category.GROCERIES, TransactionPeriodPreset.YESTERDAY));
         assertEquals(List.of("Yesterday", "Today"),
                 recentTransactions.execute(user).stream().map(TransactionOutput::description).toList());
     }
 
     @Test
     void shouldCreatePendingProposalFromAudioWithoutPersisting() throws Exception {
-        when(audioUseCase.execute(any(), any())).thenReturn(createProposal());
+        when(audioUseCase.interpretTranscription(any(), any())).thenReturn(createProposal());
 
         var result = mockMvc.perform(multipart("/transactions/ai")
                         .file(audioFile())
@@ -200,7 +201,7 @@ class TransactionCharacterizationTest {
 
     @Test
     void shouldPersistValidConfirmationAndRejectSecondConfirmation() throws Exception {
-        when(audioUseCase.execute(any(), any())).thenReturn(createProposal());
+        when(audioUseCase.interpretTranscription(any(), any())).thenReturn(createProposal());
 
         var proposal = mockMvc.perform(multipart("/transactions/ai")
                         .file(audioFile())
@@ -235,7 +236,7 @@ class TransactionCharacterizationTest {
 
     @Test
     void shouldRejectExpiredTokenAndKeepNoTransactions() throws Exception {
-        when(audioUseCase.execute(any(), any())).thenReturn(createProposal());
+        when(audioUseCase.interpretTranscription(any(), any())).thenReturn(createProposal());
 
         var proposal = mockMvc.perform(multipart("/transactions/ai")
                         .file(audioFile())
@@ -255,7 +256,7 @@ class TransactionCharacterizationTest {
 
     @Test
     void shouldRejectTokenFromAnotherUserAndKeepNoTransactions() throws Exception {
-        when(audioUseCase.execute(any(), any())).thenReturn(createProposal());
+        when(audioUseCase.interpretTranscription(any(), any())).thenReturn(createProposal());
 
         var proposal = mockMvc.perform(multipart("/transactions/ai")
                         .file(audioFile())
@@ -338,7 +339,7 @@ class TransactionCharacterizationTest {
 
     @Test
     void shouldNotPersistClarificationIntent() throws Exception {
-        when(audioUseCase.execute(any(), any())).thenReturn(new TransactionAiResponse(
+        when(audioUseCase.interpretTranscription(any(), any())).thenReturn(new TransactionAiResponse(
                 TransactionIntent.CLARIFICATION_NEEDED,
                 null,
                 null,
@@ -359,7 +360,7 @@ class TransactionCharacterizationTest {
 
     @Test
     void shouldNotPersistListTransactionsIntent() throws Exception {
-        when(audioUseCase.execute(any(), any())).thenReturn(new TransactionAiResponse(
+        when(audioUseCase.interpretTranscription(any(), any())).thenReturn(new TransactionAiResponse(
                 TransactionIntent.LIST_TRANSACTIONS,
                 null,
                 null,
@@ -380,7 +381,7 @@ class TransactionCharacterizationTest {
 
     @Test
     void shouldReturnAiProcessingFailureStatusWithoutPersisting() throws Exception {
-        when(audioUseCase.execute(any(), any()))
+        when(audioUseCase.interpretTranscription(any(), any()))
                 .thenThrow(new AiProcessingException("Falha simulada da IA."));
 
         mockMvc.perform(multipart("/transactions/ai")

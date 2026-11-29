@@ -1,10 +1,10 @@
 package dio.budgeting.application.conversation;
 
 import dio.budgeting.application.ai.TransactionAiResponse;
-import dio.budgeting.application.ai.TransactionAiResponse.AiPeriod;
 import dio.budgeting.application.ai.TransactionIntent;
 import dio.budgeting.application.conversation.ConversationSessionStore.PendingState;
 import dio.budgeting.application.conversation.ConversationSessionStore.StoredSession;
+import dio.budgeting.domain.TransactionPeriodPreset;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -83,11 +83,11 @@ public class ConversationSessionService {
         return clock.instant().plusSeconds(SESSION_DURATION_SECONDS);
     }
 
-    private static AiPeriod parsePeriod(String value) {
-        return value == null ? null : AiPeriod.valueOf(value);
+    private static TransactionPeriodPreset parsePeriod(String value) {
+        return value == null ? null : TransactionPeriodPreset.valueOf(value);
     }
 
-    private static String periodName(AiPeriod period) {
+    private static String periodName(TransactionPeriodPreset period) {
         return period == null ? null : period.name();
     }
 }

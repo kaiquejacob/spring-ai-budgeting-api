@@ -2,6 +2,7 @@ package dio.budgeting.application.conversation;
 
 import dio.budgeting.application.ai.TransactionAiResponse;
 import dio.budgeting.domain.Category;
+import dio.budgeting.domain.TransactionPeriodPreset;
 
 import java.time.Instant;
 import java.time.Clock;
@@ -14,7 +15,7 @@ public class ConversationSession {
     private TransactionAiResponse pendingProposal;
     private UUID pendingConfirmationToken;
     private Category lastCategory;
-    private TransactionAiResponse.AiPeriod lastPeriod;
+    private TransactionPeriodPreset lastPeriod;
     private Instant expiresAt;
 
     public ConversationSession(UUID id, UUID userId, Clock clock) {
@@ -63,11 +64,11 @@ public class ConversationSession {
         this.lastCategory = lastCategory;
     }
 
-    public TransactionAiResponse.AiPeriod lastPeriod() {
+    public TransactionPeriodPreset lastPeriod() {
         return lastPeriod;
     }
 
-    public void setLastPeriod(TransactionAiResponse.AiPeriod lastPeriod) {
+    public void setLastPeriod(TransactionPeriodPreset lastPeriod) {
         this.lastPeriod = lastPeriod;
     }
 

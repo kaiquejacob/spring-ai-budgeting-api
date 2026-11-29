@@ -3,8 +3,11 @@ import { expireSession } from "./auth.js";
 import { dom, element } from "./dom.js";
 import { createMessage } from "./render.js";
 import { state } from "./state.js";
+import { closeEducation, initializeEducation, openEducation } from "./education.js";
 
 const assistantNavigation = document.querySelector("#assistant-navigation");
+const educationNavigation = document.querySelector("#education-navigation");
+const educationBack = document.querySelector("#education-back");
 const toggle = document.querySelector("#recent-toggle");
 const workspace = document.querySelector("#history-workspace");
 const title = document.querySelector("#history-title");
@@ -41,9 +44,11 @@ function resetPager(pager) {
 }
 
 function updateNavigation() {
-    const buttons = [assistantNavigation, ...recent.items.querySelectorAll("button")];
+    const buttons = [assistantNavigation, educationNavigation, ...recent.items.querySelectorAll("button")];
     for (const button of buttons) {
-        const current = button === assistantNavigation ? selection === null : button.dataset.id === selection;
+        const current = button === assistantNavigation ? !dom.workspace.hidden :
+            button === educationNavigation ? dom.workspace.hidden && selection === null :
+                button.dataset.id === selection;
         button.classList.toggle("navigation-item-active", current);
         if (current) button.setAttribute("aria-current", "page");
         else button.removeAttribute("aria-current");
@@ -53,6 +58,7 @@ function updateNavigation() {
 function showAssistant() {
     selection = null;
     resetPager(messages);
+    closeEducation();
     workspace.hidden = true;
     dom.workspace.hidden = false;
     updateNavigation();
@@ -63,7 +69,7 @@ function visibleNavigation() {
 }
 
 export function returnToAssistant() {
-    if (selection === null) return;
+    if (!dom.workspace.hidden) return;
     showAssistant();
     (dom.input.disabled ? visibleNavigation() : dom.input).focus();
 }
@@ -82,12 +88,13 @@ function conversationButton({ conversationId, preview }) {
     button.title = preview;
     button.append(element("span", "recent-preview", preview));
     button.addEventListener("click", () => {
+        closeEducation();
         selection = conversationId;
         resetPager(messages);
-        updateNavigation();
         setPanelOpen(false);
         dom.workspace.hidden = true;
         workspace.hidden = false;
+        updateNavigation();
         scroll.scrollTop = 0;
         title.focus();
         loadMessages();
@@ -172,8 +179,19 @@ function loadMessages() {
 }
 
 export function initializeHistory() {
+    initializeEducation();
     toggle.addEventListener("click", () => setPanelOpen(toggle.getAttribute("aria-expanded") !== "true"));
     assistantNavigation.addEventListener("click", returnToAssistant);
+    educationNavigation.addEventListener("click", () => {
+        selection = null;
+        resetPager(messages);
+        workspace.hidden = true;
+        dom.workspace.hidden = true;
+        setPanelOpen(false);
+        openEducation();
+        updateNavigation();
+    });
+    educationBack.addEventListener("click", returnToAssistant);
     back.addEventListener("click", returnToAssistant);
     recent.more.addEventListener("click", () => {
         if (!recent.request) refreshRecent(recent.nextPage);

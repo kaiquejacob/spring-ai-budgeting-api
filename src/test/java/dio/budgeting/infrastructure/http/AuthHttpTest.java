@@ -6,7 +6,11 @@ import dio.budgeting.application.ai.TransactionIntent;
 import dio.budgeting.application.assistant.ProcessReceiptImageUseCase;
 import dio.budgeting.application.assistant.ProcessTransactionAudioWithRetryUseCase;
 import dio.budgeting.domain.Category;
+import dio.budgeting.domain.TransactionPeriodPreset;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -97,6 +101,49 @@ class AuthHttpTest {
         mvc.perform(post("/auth/register").session(csrf.session()).header(csrf.header(), csrf.token())
                         .contentType(MediaType.APPLICATION_JSON).content(credentials(email, PASSWORD)))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void registrationTrimsAndPersistsDisplayNameAndMeReturnsItAfterLogin() throws Exception {
+        var email = uniqueEmail();
+        var csrf = csrf(null);
+        var prefix = "Lúcia  da Conceição ";
+        var name = prefix + "á".repeat(80 - prefix.length());
+        mvc.perform(post("/auth/register").session(csrf.session()).header(csrf.header(), csrf.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationBody(email, "  " + name + "  ")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.displayName").value(name));
+        assertThat(jdbc.queryForObject("SELECT display_name FROM users WHERE email = ?", String.class, email))
+                .isEqualTo(name);
+
+        mvc.perform(get("/auth/me").session(login(email, csrf)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(email))
+                .andExpect(jsonPath("$.displayName").value(name));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"   ", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"})
+    void rejectsMissingBlankOrOversizedDisplayName(String name) throws Exception {
+        var email = uniqueEmail();
+        var csrf = csrf(null);
+        mvc.perform(post("/auth/register").session(csrf.session()).header(csrf.header(), csrf.token())
+                        .contentType(MediaType.APPLICATION_JSON).content(registrationBody(email, name)))
+                .andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE email = ?", Long.class, email)).isZero();
+    }
+
+    private static String registrationBody(String email, String name) {
+        if (name == null) {
+            return """
+                    {"email":"%s","password":"%s"}
+                    """.formatted(email, PASSWORD);
+        }
+        return """
+                {"email":"%s","password":"%s","displayName":"%s"}
+                """.formatted(email, PASSWORD, name);
     }
 
     @Test
@@ -206,10 +253,11 @@ class AuthHttpTest {
                 .andExpect(jsonPath("$[0].description").value("Compra Bob"));
 
         when(audio.execute(any())).thenReturn(new TransactionAiResponse(TransactionIntent.SUM_TRANSACTIONS_BY_CATEGORY,
-                null, null, Category.GROCERIES, TransactionAiResponse.AiPeriod.ALL_TIME, null, null));
+                null, null, Category.GROCERIES, TransactionPeriodPreset.ALL_TIME, null, null));
         mvc.perform(multipart("/transactions/ai").file(audioFile()).session(alice.csrf().session())
                         .header(alice.csrf().header(), alice.csrf().token()).header("X-User-Id", bob.id()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.totalAmount").value(11.0));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalAmount").value(11.0))
+                .andExpect(jsonPath("$.period").value("ALL_TIME"));
         mvc.perform(multipart("/transactions/ai").file(audioFile()).session(bob.csrf().session())
                         .header(bob.csrf().header(), bob.csrf().token()).header("X-User-Id", alice.id()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalAmount").value(29.0));
@@ -291,7 +339,7 @@ class AuthHttpTest {
 
     private static String credentials(String email, String password) {
         return """
-                {"email":"%s","password":"%s"}
+                {"displayName":"Conta de teste","email":"%s","password":"%s"}
                 """.formatted(email, password);
     }
 

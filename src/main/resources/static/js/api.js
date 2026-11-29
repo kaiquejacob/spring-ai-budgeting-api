@@ -83,6 +83,15 @@ export function getConversations(page, signal) {
     return request(`/conversations?page=${page}`, null, { signal });
 }
 
+export function askEducation(question, signal) {
+    return request("/education/ask", null, {
+        method: "POST",
+        signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question })
+    });
+}
+
 export function getConversationMessages(id, page, signal) {
     return request(`/conversations/${encodeURIComponent(id)}/messages?page=${page}`, null, { signal });
 }
@@ -90,17 +99,18 @@ export function getConversationMessages(id, page, signal) {
 export async function getAccount() {
     const account = await request("/auth/me");
     if (typeof account?.id !== "string" || !account.id ||
-        typeof account.email !== "string" || !account.email) {
+        typeof account.email !== "string" || !account.email ||
+        typeof account.displayName !== "string" || !account.displayName.trim()) {
         throw new Error("O servidor não retornou os dados da conta.");
     }
     return account;
 }
 
-export function registerAccount(email, password) {
+export function registerAccount(email, password, displayName) {
     return request("/auth/register", null, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password })
+        body: JSON.stringify({ email, password, displayName })
     });
 }
 

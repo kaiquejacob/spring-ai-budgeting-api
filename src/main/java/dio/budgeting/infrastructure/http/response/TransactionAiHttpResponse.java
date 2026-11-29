@@ -3,6 +3,7 @@ package dio.budgeting.infrastructure.http.response;
 import dio.budgeting.application.assistant.AiIntentResult;
 import dio.budgeting.application.ai.TransactionAiResponse;
 import dio.budgeting.application.transaction.TransactionOutput;
+import dio.budgeting.domain.TransactionPeriodPreset;
 
 import java.util.List;
 import java.util.UUID;
@@ -120,7 +121,7 @@ public record TransactionAiHttpResponse(
 
     public static TransactionAiHttpResponse summarized(
             dio.budgeting.domain.Category category,
-            TransactionAiResponse.AiPeriod period,
+            TransactionPeriodPreset period,
             long totalInCents,
             UUID sessionId
     ) {

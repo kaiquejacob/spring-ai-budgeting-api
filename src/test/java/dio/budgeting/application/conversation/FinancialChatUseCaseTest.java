@@ -1,7 +1,7 @@
 package dio.budgeting.application.conversation;
 
-import dio.budgeting.application.ai.TransactionAiResponse;
 import dio.budgeting.domain.Category;
+import dio.budgeting.domain.TransactionPeriodPreset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
@@ -105,14 +105,14 @@ class FinancialChatUseCaseTest {
         assertEquals(userId + ":" + sessionId, conversationId.get());
 
         var tools = captureFinancialTools();
-        tools.sumByCategory(Category.GROCERIES, TransactionAiResponse.AiPeriod.THIS_WEEK);
+        tools.sumByCategory(Category.GROCERIES, TransactionPeriodPreset.THIS_WEEK);
         tools.listByCategory(Category.PHARMA);
         tools.listRecent();
 
         verify(sumTransactionsByCategoryUseCase).execute(
                 userId,
                 Category.GROCERIES,
-                TransactionAiResponse.AiPeriod.THIS_WEEK
+                TransactionPeriodPreset.THIS_WEEK
         );
         verify(listTransactionsByCategoryUseCase).execute(userId, Category.PHARMA);
         verify(listRecentTransactionsUseCase).execute(userId);

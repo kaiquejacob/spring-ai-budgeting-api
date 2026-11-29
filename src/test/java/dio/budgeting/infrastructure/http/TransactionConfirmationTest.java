@@ -1,5 +1,8 @@
 package dio.budgeting.infrastructure.http;
 
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import dio.budgeting.application.conversation.ConversationSession;
 import dio.budgeting.application.conversation.ConversationSessionService;
 import dio.budgeting.application.proposal.ConfirmPendingTransactionUseCase;
@@ -19,7 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.web.multipart.MultipartFile;
+import org.springframework.mock.web.MockMultipartFile;
 
 import java.util.UUID;
 import java.time.Clock;
@@ -47,19 +50,21 @@ class TransactionConfirmationTest {
     private UUID userId;
     private UUID token;
     private ConversationSession session;
-    private MultipartFile audioFile;
+    private MockMultipartFile audioFile;
 
     @BeforeEach
     void setUp() throws Exception {
         var clock = Clock.fixed(Instant.parse("2026-11-23T15:00:00Z"), ZoneId.of("America/Sao_Paulo"));
         audioUseCase = mock(ProcessTransactionAudioUseCase.class);
         sessionService = mock(ConversationSessionService.class);
-        audioFile = mock(MultipartFile.class);
+        audioFile = new MockMultipartFile("file", "audio.m4a", "audio/mp4", new byte[]{1});
 
         controller = new TransactionController(
                 persistUseCase,
                 null,
-                new ProcessTransactionAudioWithRetryUseCase(audioUseCase, clock),
+                new ProcessTransactionAudioWithRetryUseCase(
+                        audioUseCase, null, CircuitBreaker.ofDefaults("test-audio"),
+                        new SimpleMeterRegistry(), clock, false),
                 new HandleAiIntentUseCase(
                         null,
                         confirmPendingTransactionUseCase,
@@ -101,7 +106,7 @@ class TransactionConfirmationTest {
         when(sessionService.getOrCreate(session.id(), userId))
                 .thenReturn(session);
 
-        when(audioUseCase.execute(any(), any()))
+        when(audioUseCase.interpretTranscription(any(), any()))
                 .thenReturn(new TransactionAiResponse(
                         TransactionIntent.CONFIRM_PENDING,
                         null,

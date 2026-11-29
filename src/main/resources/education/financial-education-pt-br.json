@@ -1,0 +1,46 @@
+[
+  {
+    "note": {
+      "id": "bcb-orcamento",
+      "title": "Orçamento pessoal ou familiar",
+      "institution": "Banco Central do Brasil",
+      "url": "https://www.bcb.gov.br/content/cidadaniafinanceira/documentos_cidadania/Cuidando_do_seu_dinheiro_Gestao_de_Financas_Pessoais/caderno_cidadania_financeira.pdf",
+      "section": "Caderno de Educação Financeira, edição de 2026, módulo 2, seções 2.1 a 2.3, pp. 23–26",
+      "text": "O orçamento ajuda a planejar e acompanhar receitas e despesas de um período. Para montá-lo, estime quanto pretende receber e gastar, anote os valores que ocorrerem, agrupe as despesas e compare o resultado com o que havia planejado."
+    },
+    "terms": ["orçamento", "orçamentos", "receita", "receitas", "despesa", "despesas", "planejamento", "gastos"]
+  },
+  {
+    "note": {
+      "id": "cvm-reserva",
+      "title": "Reserva de emergência",
+      "institution": "Comissão de Valores Mobiliários",
+      "url": "https://www.gov.br/investidor/pt-br/educacional/publicacoes-educacionais/livros-cvm/livro-top-planejamento-financeiro-pessoal/",
+      "section": "Livro TOP Planejamento Financeiro Pessoal, seções 1.5.1 e 1.5.2, pp. 48–49",
+      "text": "A reserva de emergência é dinheiro separado para imprevistos, como uma queda de renda. Seu tamanho depende das despesas que precisa cobrir e da situação da família. Como o momento de uso é incerto, a prioridade é conseguir acessar os recursos com rapidez e baixo risco."
+    },
+    "terms": ["reserva", "fundo", "emergência", "emergências", "imprevisto", "imprevistos", "liquidez", "resgate", "renda"]
+  },
+  {
+    "note": {
+      "id": "bcb-juros",
+      "title": "Juros simples e compostos",
+      "institution": "Banco Central do Brasil",
+      "url": "https://www.bcb.gov.br/content/cidadaniafinanceira/documentos_cidadania/Cuidando_do_seu_dinheiro_Gestao_de_Financas_Pessoais/caderno_cidadania_financeira.pdf",
+      "section": "Caderno de Educação Financeira, edição de 2026, módulo 3, seção 3.3, pp. 32–34",
+      "text": "Nos juros simples, cada período usa o valor inicial como base de cálculo. Nos compostos, os juros de cada período se somam ao saldo e entram no cálculo seguinte. Por isso, a capitalização pode acelerar tanto o crescimento de uma aplicação quanto o de uma dívida."
+    },
+    "terms": ["juros", "simples", "compostos", "capitalização", "principal"]
+  },
+  {
+    "note": {
+      "id": "bcb-cet",
+      "title": "Custo Efetivo Total do crédito",
+      "institution": "Banco Central do Brasil",
+      "url": "https://www.bcb.gov.br/content/cidadaniafinanceira/documentos_cidadania/Cuidando_do_seu_dinheiro_Gestao_de_Financas_Pessoais/caderno_cidadania_financeira.pdf",
+      "section": "Caderno de Educação Financeira, edição de 2026, módulo 3, seção 3.4, Custo Efetivo Total, p. 37",
+      "text": "O CET expressa, em percentual, o custo de um empréstimo ou financiamento, considerando juros, tarifas, impostos e outros encargos. Ele ajuda a comparar propostas de crédito, pois uma taxa de juros menor pode vir acompanhada de outros custos."
+    },
+    "terms": ["cet", "crédito", "empréstimo", "financiamento", "tarifa", "tarifas", "imposto", "impostos", "encargos"]
+  }
+]

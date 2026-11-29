@@ -1,13 +1,13 @@
 package dio.budgeting.application.assistant;
 
+import dio.budgeting.application.ai.GeminiContentClient;
 import dio.budgeting.domain.Category;
-import dio.budgeting.infrastructure.ai.GeminiProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
@@ -25,25 +25,23 @@ public class ProcessReceiptImageUseCase {
     private static final Logger log =
             LoggerFactory.getLogger(ProcessReceiptImageUseCase.class);
 
-    private final GeminiProperties geminiProperties;
-    private final RestClient restClient;
+    private final GeminiContentClient gemini;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final Map<String, Object> generationConfig;
 
     public ProcessReceiptImageUseCase(
-            GeminiProperties geminiProperties,
-            RestClient.Builder restClientBuilder,
+            GeminiContentClient gemini,
             ObjectMapper objectMapper,
-            Clock clock
+            Clock clock,
+            @Value("${app.gemini.receipt-json-schema-enabled:false}") boolean schemaEnabled
     ) {
-        this.geminiProperties = geminiProperties;
+        this.gemini = gemini;
         this.objectMapper = objectMapper;
         this.clock = clock;
-
-        this.restClient = restClientBuilder
-                .baseUrl(geminiProperties.baseUrl())
-                .defaultHeader("x-goog-api-key", geminiProperties.apiKey())
-                .build();
+        this.generationConfig = schemaEnabled
+                ? Map.of("responseMimeType", "application/json", "responseJsonSchema", TransactionExtractionSchema.RECEIPT)
+                : Map.of("responseMimeType", "application/json");
     }
 
     public TransactionAiResponse execute(
@@ -104,17 +102,10 @@ public class ProcessReceiptImageUseCase {
                                     )
                             )
                     ),
-                    "generationConfig", Map.of(
-                            "responseMimeType", "application/json"
-                    )
+                    "generationConfig", generationConfig
             );
 
-            var response = restClient.post()
-                    .uri("/models/{model}:generateContent", geminiProperties.model())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(requestBody)
-                    .retrieve()
-                    .body(String.class);
+            var response = gemini.generateContent(requestBody);
 
             return parseResponse(response, reference);
         } catch (Exception exception) {
@@ -146,12 +137,13 @@ public class ProcessReceiptImageUseCase {
                 );
             }
 
-            var transaction = objectMapper.readValue(
-                    text,
-                    AiTransactionExtraction.class
-            );
-
-            return validate(transaction == null ? null : transaction.toResponse(reference));
+            AiTransactionExtraction transaction = objectMapper.readerFor(AiTransactionExtraction.class)
+                    .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .readValue(text);
+            if (transaction == null || transaction.intent() == null) {
+                return clarification("Não foi possível identificar a transação no recibo.");
+            }
+            return transaction.toResponse(reference, objectMapper);
         } catch (Exception exception) {
             log.warn("Falha ao interpretar resposta do Gemini", exception);
 
@@ -159,27 +151,6 @@ public class ProcessReceiptImageUseCase {
                     "Não foi possível interpretar a resposta do recibo."
             );
         }
-    }
-
-    private TransactionAiResponse validate(TransactionAiResponse response) {
-        if (response == null || response.intent() == null) {
-            return clarification(
-                    "Não foi possível identificar a transação no recibo."
-            );
-        }
-
-        if (response.intent() == TransactionIntent.CREATE_TRANSACTION) {
-            if (response.description() == null
-                    || response.amountInCents() == null
-                    || response.amountInCents() <= 0
-                    || response.category() == null) {
-                return clarification(
-                        "Não foi possível extrair todos os dados do recibo."
-                );
-            }
-        }
-
-        return response;
     }
 
     private TransactionAiResponse clarification(String message) {
