@@ -27,6 +27,10 @@ public final class FinancialEducationKeywordSearch {
         this(loadCorpus());
     }
 
+    static List<Note> loadNotes() {
+        return loadCorpus().stream().map(IndexedNote::note).toList();
+    }
+
     FinancialEducationKeywordSearch(List<IndexedNote> notes) {
         this.notes = List.copyOf(notes);
     }

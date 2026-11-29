@@ -52,7 +52,7 @@ dependencies {
 tasks.named('test') {
     jvmArgs '-Duser.timezone=UTC'
     useJUnitPlatform {
-        excludeTags 'groq-evaluation', 'mysql-migration'
+        excludeTags 'groq-evaluation', 'mysql-migration', 'education-semantic-evaluation'
     }
 }
 
@@ -72,4 +72,16 @@ tasks.register('groqEvaluationTest', Test) {
     useJUnitPlatform {
         includeTags 'groq-evaluation'
     }
+}
+
+tasks.register('educationSemanticEvaluation', Test) {
+    group = 'verification'
+    description = 'Evaluates the education corpus with the local Ollama bge-m3 model.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'education-semantic-evaluation'
+    }
+    testLogging.showStandardStreams = true
+    outputs.upToDateWhen { false }
 }

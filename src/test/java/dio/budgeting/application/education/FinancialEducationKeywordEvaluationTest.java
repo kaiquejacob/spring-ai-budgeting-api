@@ -15,10 +15,7 @@ class FinancialEducationKeywordEvaluationTest {
     @Test
     void reportsTopThreeAgainstPredefinedExpectedIds() throws IOException {
         var search = new FinancialEducationKeywordSearch();
-        List<Question> questions;
-        try (var input = new ClassPathResource("education/keyword-evaluation.json").getInputStream()) {
-            questions = JsonMapper.builder().build().readValue(input, new TypeReference<>() {});
-        }
+        var questions = loadQuestions();
         assertThat(questions).hasSize(10).extracting(Question::id).doesNotHaveDuplicates();
         assertThat(questions.stream().filter(question -> question.expectedIds().isEmpty())).hasSize(2);
         int hits = 0;
@@ -46,6 +43,12 @@ class FinancialEducationKeywordEvaluationTest {
         System.out.printf("AVALIAÇÃO resumo | acertos no top 3=%d/8 | fora do escopo vazias=%d/2%n",
                 hits, emptyOutsideScope);
         assertThat(emptyOutsideScope).isEqualTo(2);
+    }
+
+    static List<Question> loadQuestions() throws IOException {
+        try (var input = new ClassPathResource("education/keyword-evaluation.json").getInputStream()) {
+            return JsonMapper.builder().build().readValue(input, new TypeReference<>() {});
+        }
     }
 
     record Question(String id, String kind, String question, List<String> expectedIds) {}
