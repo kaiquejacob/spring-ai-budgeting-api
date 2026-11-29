@@ -11,7 +11,7 @@
 </p>
 
 <p>
-  Assistente financeiro multimodal com interface web e operações controladas pelo backend.
+  Assistente financeiro multimodal com interface web, operações controladas pelo backend e Educação financeira com fontes públicas.
 </p>
 
 </div>
@@ -42,6 +42,7 @@ Com uma conta, você pode consultar suas movimentações em linguagem natural e 
 - 🎙️ Processamento de áudio: transcrição com Whisper e interpretação da intenção com Groq.
 - 🧾 Análise de recibos: extração de descrição, valor e categoria com Gemini.
 - 💬 Chat financeiro: consultas por linguagem natural com ferramentas somente de leitura.
+- 📚 Educação financeira com busca local em notas públicas do Banco Central do Brasil e da Comissão de Valores Mobiliários (CVM), com fontes consultáveis na resposta.
 - 🧠 Contexto conversacional: memória das mensagens recentes para interpretar perguntas de continuação.
 - ✅ Confirmação de propostas: revisão dos dados antes de registrar uma transação sugerida pela IA.
 - ⚖️ Comparação entre provedores: interpretação e latência de Groq e Gemini para a mesma mensagem.
@@ -82,7 +83,15 @@ A interface é servida pelo próprio Spring Boot em `src/main/resources/static`,
 
 **Recentes** lista as conversas da conta por data da última troca, da mais recente à mais antiga. Selecione uma conversa para ler suas perguntas e respostas em modo somente leitura. **Carregar mais** mostra outras conversas e **Carregar mais mensagens** exibe as próximas trocas do histórico. **Voltar ao assistente** retorna à área de envio de mensagens e arquivos.
 
-Formatos aceitos: recibos JPG/PNG e áudios MP3, M4A/WAV. Arquivos são processados por provedores externos de IA; evite dados pessoais desnecessários.
+### Educação financeira
+
+No desktop ou no celular, abra **Educação financeira** e selecione **Perguntar** após escrever uma dúvida sobre finanças pessoais. A busca recupera notas públicas do Banco Central e da CVM. A interface mostra as fontes com título, instituição, seção e link HTTPS, quando disponível.
+
+Use **Assistente** para consultar as transações da sua conta. **Educação financeira** usa somente a base pública e mantém as perguntas fora do histórico do chat. **Voltar ao assistente** retoma o chat ativo com o rascunho, o anexo e a proposta pendente.
+
+### Envio de arquivos
+
+O limite é de **9 MB por arquivo** (9.437.184 bytes). A interface aceita recibos **JPG, JPEG e PNG** e áudios **MP3, M4A e WAV**. O processamento dos arquivos usa os provedores de IA configurados.
 
 ---
 
@@ -121,6 +130,24 @@ O áudio pode representar uma consulta ou uma proposta de registro. O recibo é 
 
 O chat financeiro utiliza ferramentas de consulta. Ele não registra transações por meio de ferramentas de escrita.
 
+### Opções de áudio e recibo
+
+As três propriedades abaixo têm valor padrão `false`. Configure explicitamente `true` para habilitar cada opção.
+
+| Propriedade | Efeito ao habilitar |
+|---|---|
+| `app.ai.chat.audio-json-schema-enabled` | Envia o JSON Schema na interpretação do áudio pelo Groq. |
+| `app.gemini.receipt-json-schema-enabled` | Envia `responseJsonSchema` na requisição de extração do recibo ao Gemini. |
+| `app.ai.chat.audio-gemini-fallback-enabled` | Permite uma chamada ao Gemini para interpretar a mesma transcrição e a mesma data de referência quando o Groq sofre uma falha transitória ou o circuito bloqueia a interpretação. |
+
+O circuit breaker protege a interpretação de áudio no Groq. Ele abre com pelo menos três falhas transitórias em uma janela de cinco chamadas contabilizadas. Após 30 segundos, permite uma chamada de teste para fechar o circuito em caso de sucesso ou reabri-lo em caso de falha. Timeouts, falhas de conexão e HTTP 502, 503 e 504 entram no cálculo. Erros de credencial e de requisição ficam fora dessa contagem.
+
+O Micrometer registra quantidade e duração das chamadas em `ai.audio.provider.call`, acionamentos do fallback em `ai.audio.fallback` e bloqueios do circuito em `ai.audio.circuit.blocked`. Os marcadores `provider`, `stage` e `result` identificam o provedor, a etapa e o resultado da operação. A exposição HTTP padrão do Actuator inclui apenas `health` e `info`.
+
+### Busca e geração locais
+
+Educação financeira indexa as notas públicas com `bge-m3` e recupera até três trechos com similaridade de cosseno acima de `0,55`. Com evidência suficiente e modelo de geração configurado, o Ollama recebe a pergunta e os trechos recuperados. O backend valida os IDs citados e monta as referências com os metadados da base.
+
 ---
 
 
@@ -141,7 +168,7 @@ O consumo do token e a gravação da transação ocorrem na mesma transação de
 
 ## `ENDPOINTS DA API`
 
-As rotas em `/transactions` e `/conversations` exigem uma sessão autenticada. O backend obtém o UUID da conta a partir da sessão.
+As rotas em `/transactions`, `/conversations` e `/education` exigem uma sessão autenticada. Nas operações da conta, o backend obtém o UUID a partir da sessão.
 
 ### Autenticação e CSRF
 
@@ -218,6 +245,19 @@ na mesma conta. Esse parâmetro é separado do cookie de autenticação.
 POST /transactions/ai/chat?sessionId=UUID_DA_SESSAO
 ```
 
+### Educação financeira
+
+`POST /education/ask` exige o cookie da sessão autenticada e o header de CSRF. Envie `Content-Type: application/json` e um corpo como `{"question":"O que é CET?"}`. A pergunta deve ter conteúdo e no máximo **2.000 caracteres**. Uma pergunta vazia ou acima do limite retorna HTTP `400`.
+
+O JSON de resultado contém `status`, `answer`, `references` e `passages`. Cada referência traz `id`, `title`, `institution`, `url` e `section`. Cada trecho traz `id` e `text`.
+
+| HTTP | Estado | Resultado na interface |
+|---|---|---|
+| `200` | `ANSWERED` | Exibe a resposta e as fontes citadas. |
+| `200` | `INSUFFICIENT_EVIDENCE` | Informa que a base ainda não cobre a pergunta. Nenhum trecho superou o limiar e o gerador não foi acionado. |
+| `200` | `ANSWER_NOT_GENERATED` | Exibe somente os trechos encontrados e suas fontes quando o gerador está desativado ou indisponível, ou quando devolve uma resposta inválida. |
+| `503` | `SEARCH_UNAVAILABLE` | Informa que a busca local está indisponível e permite tentar novamente manualmente. |
+
 ### Histórico de conversas
 
 Os dois endpoints usam o cookie de sessão `JSESSIONID`. A paginação começa em `page=0` e o tamanho padrão é `size=20`. O parâmetro `page` aceita inteiros a partir de 0 e `size` aceita inteiros de 1 a 100. Valores fora desses limites retornam `400`.
@@ -238,7 +278,7 @@ Sem uma sessão autenticada, ambos retornam `401`.
 ### Pré-requisitos
 
 - Docker e Docker Compose.
-- Chaves da [Groq](https://console.groq.com/) e do [Google AI Studio / Gemini](https://aistudio.google.com/).
+- Chaves da [Groq](https://console.groq.com/) e do [Google AI Studio / Gemini](https://aistudio.google.com/) para usar os recursos desses provedores.
 - Java 25 caso a aplicação seja executada localmente.
 
 ### Configuração
@@ -296,11 +336,39 @@ O fuso horário da aplicação é `America/Sao_Paulo`, configurado pela propried
 
 > Não execute a API local e o container da API simultaneamente na mesma porta.
 
+### Educação financeira com Ollama local
+
+Use o Ollama instalado no Windows e execute o Spring localmente para que ambos compartilhem o loopback `127.0.0.1:11434`. O Spring inicia sem Ollama e o modelo de geração fica desativado até ser configurado.
+
+**Terminal 1 — Ollama em CPU.** Se o aplicativo Ollama já estiver em execução, encerre a instância que ocupa a porta antes de iniciar este servidor. Deixe o terminal aberto.
+
+```powershell
+$env:OLLAMA_HOST = '127.0.0.1:11434'
+$env:OLLAMA_NO_CLOUD = '1'
+$env:OLLAMA_LLM_LIBRARY = 'cpu'
+ollama serve
+```
+
+**Terminal 2 — modelos e Spring.** Na primeira configuração, baixe os modelos. O download inicial exige internet. Com os modelos instalados, a busca e a geração do RAG executam localmente.
+
+```powershell
+$env:OLLAMA_HOST = '127.0.0.1:11434'
+ollama pull bge-m3
+ollama pull qwen2.5:1.5b
+ollama list
+```
+
+Com o MySQL e o schema `budgeting_login_dev` preparados conforme a seção anterior, execute o mesmo `bootRun` com o modelo de geração habilitado:
+
+```powershell
+.\gradlew.bat bootRun --args="--spring.docker.compose.enabled=false --spring.datasource.url=jdbc:mysql://localhost:3307/budgeting_login_dev --education.ollama.generation-model=qwen2.5:1.5b"
+```
+
 ---
 
 ## `TESTES`
 
-`./gradlew test` roda sem Docker, sem MySQL e sem chaves de API, usando H2 em memória. Os testes que acessam o Groq só executam quando `GROQ_API_KEY` existe; chamadas de integração ao Gemini dependem de `GEMINI_API_KEY`.
+`./gradlew test` roda com H2 em memória, sem Docker, MySQL ou Ollama. Para executar sem chamadas a provedores externos, mantenha as chaves de IA fora do ambiente. Os testes opcionais que acessam o Groq exigem `GROQ_API_KEY`.
 
 ```bash
 ./gradlew test
@@ -309,8 +377,10 @@ O fuso horário da aplicação é `America/Sao_Paulo`, configurado pela propried
 No Windows:
 
 ```powershell
-.\gradlew.bat test
+.\gradlew.bat clean test --offline
 ```
+
+O modo `--offline` usa as dependências já presentes no cache do Gradle.
 
 Os testes cobrem domínio, serviços, sessões, confirmação de propostas, memória do chat, validação de respostas e integrações selecionadas. A avaliação de prompts da Groq pode ser executada com:
 
@@ -320,6 +390,16 @@ Os testes cobrem domínio, serviços, sessões, confirmação de propostas, mem�
 
 Essa tarefa exige `GROQ_API_KEY` no ambiente do processo.
 
+### Verificações de IA na Fase 5
+
+- **Provedores simulados.** A suíte padrão cobre os payloads de Groq e Gemini, schema opcional, fallback, circuit breaker e métricas de áudio. Os testes de Educação financeira simulam busca e geração por HTTP local e verificam autenticação, CSRF, citações e falhas.
+- **Ollama real.** Na validação do endpoint com `bge-m3` e `qwen2.5:1.5b`, as perguntas sobre CET e orçamento retornaram respostas com fontes. A pergunta sobre previsão do tempo retornou `INSUFFICIENT_EVIDENCE`. A primeira resposta de CET levou cerca de 25 segundos em CPU, incluindo a indexação inicial.
+
+Para avaliar a recuperação semântica separadamente, deixe o Ollama ativo em `127.0.0.1:11434` com `bge-m3` instalado. A tarefa compara a busca semântica com a busca por palavras-chave e usa apenas o modelo de embeddings.
+
+```powershell
+.\gradlew.bat educationSemanticEvaluation --offline
+```
 
 ### Migração do schema MySQL
 
@@ -423,7 +503,8 @@ pela interface e use-a para criar transações.
 - A sessão de login fica no servidor e exige novo login após reiniciar a aplicação.
 - O histórico disponível na interface é somente leitura. O contexto enviado ao modelo é limitado à janela de 20 mensagens.
 - O áudio é enviado como arquivo; não há gravação pelo microfone.
-- Respostas, disponibilidade e limites dependem dos provedores externos.
+- Chat, áudio e recibos dependem da disponibilidade e dos limites dos provedores configurados.
+- Educação financeira cobre os temas das notas públicas incluídas na base. A latência depende do hardware e tende a ser maior na primeira consulta, quando o índice e os modelos ainda precisam ser carregados.
 - A IA pode interpretar informações incorretamente; revise toda proposta antes de confirmar.
 
 ---
@@ -438,6 +519,7 @@ src/main/java/dio/budgeting/
 │   ├── proposal/            # Propostas pendentes e confirmação
 │   ├── conversation/        # Sessões, chat financeiro e ferramentas
 │   ├── assistant/           # Intenções, áudio, recibos e categorias
+│   ├── education/           # Recuperação semântica e respostas com fontes
 │   └── ai/                  # Contratos de IA e provedores de texto
 └── infrastructure/
     ├── ai/                  # Configurações e integrações
@@ -446,6 +528,7 @@ src/main/java/dio/budgeting/
     └── time/                # Relógio e fuso horário
 
 src/main/resources/
+├── education/               # Notas públicas de educação financeira
 ├── prompts/                 # Instruções dos modelos
 └── static/                  # Interface web
 ```
@@ -469,6 +552,9 @@ O estudo Groq × Gemini está disponível em [`docs/ai-provider-comparison.md`](
 [x] Confirmação atômica com token persistido e proteção contra duplicidade
 [ ] Gravação de áudio pelo navegador
 [x] Consulta de conversas anteriores em modo somente leitura
+[x] Educação financeira no desktop e no celular, com busca local e fontes
+[x] Schemas opcionais para interpretação de áudio e extração de recibos
+[x] Fallback opt-in, circuit breaker e métricas na interpretação de áudio
 [ ] Dashboard com gráficos
 [ ] Testes automatizados da interface
 ```
@@ -485,8 +571,8 @@ O estudo Groq × Gemini está disponível em [`docs/ai-provider-comparison.md`](
 Language  : JAVA 25
 Framework : SPRING BOOT 4 & SPRING AI
 Frontend  : HTML, CSS & JAVASCRIPT
-AI        : GROQ + GEMINI + WHISPER
-Memory    : MESSAGE WINDOW / IN-MEMORY
+AI        : GROQ + GEMINI + WHISPER + OLLAMA LOCAL
+Memory    : MESSAGE WINDOW / MYSQL JDBC
 Database  : MYSQL 8.4
 Runtime   : DOCKER
 Testing   : JUNIT 5 & MOCKITO
