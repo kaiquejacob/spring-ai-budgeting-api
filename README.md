@@ -88,6 +88,29 @@ Abra **Educação financeira** para consultar notas públicas do Banco Central e
 
 </details>
 
+### Dashboard, Transações e Cotações
+
+- **Dashboard.** Veja receitas, despesas, saldo do mês, gastos por categoria e as últimas movimentações.
+- **Transações.** Navegue pela lista paginada e filtre por período, tipo e categoria.
+- **Cotações.** Consulte os fechamentos de Dólar, Euro e Libra em reais e selecione uma moeda para ver seu histórico no gráfico ou na tabela.
+
+As três capturas usam dados fictícios.
+
+<details>
+<summary>Ver capturas de Dashboard, Transações e Cotações</summary>
+
+<div align="center">
+
+<img src="docs/images/dashboard.png" alt="Dashboard com receitas, despesas, saldo, barras por categoria e movimentações recentes" width="1100">
+
+<img src="docs/images/transacoes.png" alt="Lista de transações do mês atual com filtros de período, tipo e categoria" width="1100">
+
+<img src="docs/images/cotacoes.png" alt="Cotações de Dólar, Euro e Libra em reais com o gráfico de fechamentos do Dólar selecionado" width="1100">
+
+</div>
+
+</details>
+
 ### Envio de arquivos
 
 Até **9 MB por arquivo**. Recibos em **JPG, JPEG ou PNG** e áudios em **MP3, M4A ou WAV**.
@@ -136,7 +159,7 @@ O token da proposta vale cinco minutos. A limpeza de propostas vencidas roda a c
 
 ## `ENDPOINTS DA API`
 
-As rotas de transações, conversas e educação exigem autenticação. Consulte o [Swagger UI local](http://localhost:8080/swagger-ui/index.html) ou o [OpenAPI local](http://localhost:8080/v3/api-docs) após entrar.
+As rotas de transações, dashboard, cotações, conversas e educação exigem sessão autenticada. Consulte o [Swagger UI local](http://localhost:8080/swagger-ui/index.html) ou o [OpenAPI local](http://localhost:8080/v3/api-docs) após entrar.
 
 ### Autenticação e CSRF
 
@@ -184,9 +207,23 @@ Invoke-RestMethod "$base/auth/logout" -Method Post -WebSession $webSession -Head
 | Comparar provedores | `POST /transactions/ai/compare` |
 | Confirmar transação | `POST /transactions/{token}/confirm` |
 | Criar transação | `POST /transactions` |
+| Listar transações com filtros e paginação | `GET /transactions` |
 | Buscar por categoria | `GET /transactions/{category}` |
 
 Use `?sessionId=<UUID>` no endpoint de chat para [manter o contexto](#sessões-e-memória). No cadastro manual, `type` tem padrão `EXPENSE` e `occurredAt` tem padrão de instante de criação. Totais por período usam a data da ocorrência.
+
+Em `GET /transactions`, os filtros podem ser combinados.
+
+- `period` aceita `CURRENT_MONTH` (padrão, com o mesmo recorte do Dashboard), `LAST_MONTH` (mês civil anterior) ou `ALL_TIME` (todo o histórico, incluindo registros sem data de ocorrência).
+- `type` é opcional e aceita `INCOME` ou `EXPENSE`.
+- `category` é opcional e aceita `GROCERIES`, `PHARMA` ou `AUTO`.
+
+A resposta paginada traz `{ items, page, size, hasNext }`. Use `page=0` e `size=20` por padrão. As páginas começam em zero e o tamanho aceito vai de 1 a 100. A lista vem da ocorrência mais recente à mais antiga, com datas ausentes no fim.
+
+### Dashboard e cotações
+
+- **`GET /dashboard/summary`.** Resume as movimentações da conta do início do mês atual até o fim de hoje no fuso do projeto (`America/Sao_Paulo` por padrão). O início é inclusivo e a próxima meia-noite é exclusiva. Os totais vêm em centavos, as despesas são positivas e o saldo é **receitas − despesas**. A resposta também traz despesas por categoria e até cinco movimentações recentes.
+- **`GET /quotes`.** Retorna o fechamento de venda de USD, EUR e GBP em reais pela [PTAX do Banco Central](https://www.bcb.gov.br/conteudo/dadosabertos/BCBDepin/gnastportal-dados-abertostaxas-de-cambio---todos-os-boletins-diarios.pdf). A série cobre os últimos 30 dias corridos e inclui apenas datas com fechamento publicado. A variação percentual usa o fechamento anterior e é nula quando há apenas um. A data do fechamento e o instante da última consulta bem-sucedida vêm em campos separados. O cache compartilhado vale uma hora e, se a atualização falhar, a API retorna o último conjunto completo com indicação de cache ou responde `503` quando ainda não há dados disponíveis.
 
 ### Educação financeira na API
 
@@ -399,7 +436,9 @@ O estudo Groq × Gemini está disponível em [`docs/ai-provider-comparison.md`](
 [x] Educação financeira no desktop e no celular, com busca local e fontes
 [x] Schemas opcionais para interpretação de áudio e extração de recibos
 [x] Fallback opt-in, circuit breaker e métricas na interpretação de áudio
-[ ] Dashboard com gráficos
+[x] Dashboard com resumo do mês e gráfico de despesas por categoria
+[x] Lista de transações com filtros e paginação
+[x] Cotações de Dólar, Euro e Libra com histórico PTAX
 [ ] Testes automatizados da interface
 ```
 
