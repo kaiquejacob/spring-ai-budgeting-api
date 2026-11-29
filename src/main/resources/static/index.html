@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="./css/tokens.css">
     <link rel="stylesheet" href="./css/styles.css">
     <link rel="stylesheet" href="./css/dashboard.css">
+    <link rel="stylesheet" href="./css/transactions.css">
 </head>
 
 <body>
@@ -91,6 +92,13 @@
                     <path d="M4 19h16M7 15v-4m5 4V5m5 10V8"/>
                 </svg>
                 <span>Dashboard</span>
+                <span class="active-indicator" aria-hidden="true"></span>
+            </button>
+            <button id="transactions-navigation" class="navigation-item" type="button">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                    <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>
+                </svg>
+                <span>Transações</span>
                 <span class="active-indicator" aria-hidden="true"></span>
             </button>
             <button id="education-navigation" class="navigation-item" type="button">
@@ -282,10 +290,49 @@
                     </section>
                     <section class="dashboard-section" aria-labelledby="dashboard-transactions-title">
                         <h2 id="dashboard-transactions-title">Movimentações recentes</h2>
-                        <ul id="dashboard-transactions" class="dashboard-transactions"></ul>
+                        <ul id="dashboard-transactions" class="transaction-list"></ul>
                         <p id="dashboard-no-transactions" class="dashboard-empty" hidden>Nenhuma movimentação no período.</p>
                     </section>
                 </div>
+            </div>
+        </div>
+    </main>
+    <main id="transactions-workspace" class="workspace" aria-labelledby="transactions-title" hidden>
+        <div class="conversation-scroll">
+            <div class="dashboard-content">
+                <header class="dashboard-heading">
+                    <h1 id="transactions-title" tabindex="-1">Transações</h1>
+                </header>
+                <form id="transaction-filters" class="transaction-filters" aria-label="Filtros de transações">
+                    <label>Período
+                        <select name="period">
+                            <option value="CURRENT_MONTH">Mês atual</option>
+                            <option value="LAST_MONTH">Mês anterior</option>
+                            <option value="ALL_TIME">Todo o histórico</option>
+                        </select>
+                    </label>
+                    <label>Tipo
+                        <select name="type">
+                            <option value="">Todos os tipos</option>
+                            <option value="INCOME">Receita</option>
+                            <option value="EXPENSE">Despesa</option>
+                        </select>
+                    </label>
+                    <label>Categoria
+                        <select name="category">
+                            <option value="">Todas as categorias</option>
+                            <option value="AUTO">Automóvel</option>
+                            <option value="PHARMA">Farmácia</option>
+                            <option value="GROCERIES">Mercado</option>
+                        </select>
+                    </label>
+                </form>
+                <p id="transactions-status" class="dashboard-status" role="status"></p>
+                <ul id="transactions-items" class="transaction-list" aria-label="Movimentações"></ul>
+                <p id="transactions-error" class="dashboard-error" role="alert"></p>
+                <button id="transactions-more" class="navigation-item history-action" type="button" hidden>
+                    Carregar mais
+                </button>
             </div>
         </div>
     </main>

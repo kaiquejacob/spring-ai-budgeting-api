@@ -1181,7 +1181,7 @@ a.education-source-title {
 
     .sidebar-navigation {
         grid-column: 1 / -1;
-        grid-template-columns: auto auto minmax(0, 1fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .sidebar-navigation .navigation-item {

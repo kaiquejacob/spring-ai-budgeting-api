@@ -5,11 +5,18 @@ import { createMessage } from "./render.js";
 import { state } from "./state.js";
 import { closeEducation, initializeEducation, openEducation } from "./education.js";
 import { closeDashboard, initializeDashboard, openDashboard } from "./dashboard.js";
+import { closeTransactions, initializeTransactions, openTransactions } from "./transactions.js";
 
 const assistantNavigation = document.querySelector("#assistant-navigation");
-const dashboardNavigation = document.querySelector("#dashboard-navigation");
-const dashboardWorkspace = document.querySelector("#dashboard-workspace");
-const educationNavigation = document.querySelector("#education-navigation");
+const areas = [
+    { id: "dashboard", open: openDashboard, close: closeDashboard },
+    { id: "transactions", open: openTransactions, close: closeTransactions },
+    { id: "education", open: openEducation, close: closeEducation }
+].map(area => ({
+    ...area,
+    navigation: document.querySelector(`#${area.id}-navigation`),
+    panel: document.querySelector(`#${area.id}-workspace`)
+}));
 const educationBack = document.querySelector("#education-back");
 const toggle = document.querySelector("#recent-toggle");
 const workspace = document.querySelector("#history-workspace");
@@ -47,23 +54,21 @@ function resetPager(pager) {
 }
 
 function updateNavigation() {
-    const buttons = [assistantNavigation, dashboardNavigation, educationNavigation, ...recent.items.querySelectorAll("button")];
-    for (const button of buttons) {
-        const current = button === assistantNavigation ? !dom.workspace.hidden :
-            button === dashboardNavigation ? !dashboardWorkspace.hidden :
-            button === educationNavigation ? dom.workspace.hidden && dashboardWorkspace.hidden && selection === null :
-                button.dataset.id === selection;
-        button.classList.toggle("navigation-item-active", current);
-        if (current) button.setAttribute("aria-current", "page");
-        else button.removeAttribute("aria-current");
-    }
+    setCurrent(assistantNavigation, !dom.workspace.hidden);
+    areas.forEach(area => setCurrent(area.navigation, !area.panel.hidden));
+    recent.items.querySelectorAll("button").forEach(button => setCurrent(button, button.dataset.id === selection));
+}
+
+function setCurrent(button, current) {
+    button.classList.toggle("navigation-item-active", current);
+    if (current) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
 }
 
 function showAssistant() {
     selection = null;
     resetPager(messages);
-    closeEducation();
-    closeDashboard();
+    areas.forEach(area => area.close());
     workspace.hidden = true;
     dom.workspace.hidden = false;
     updateNavigation();
@@ -93,8 +98,7 @@ function conversationButton({ conversationId, preview }) {
     button.title = preview;
     button.append(element("span", "recent-preview", preview));
     button.addEventListener("click", () => {
-        closeEducation();
-        closeDashboard();
+        areas.forEach(area => area.close());
         selection = conversationId;
         resetPager(messages);
         setPanelOpen(false);
@@ -187,25 +191,21 @@ function loadMessages() {
 export function initializeHistory() {
     initializeEducation();
     initializeDashboard();
+    initializeTransactions();
     toggle.addEventListener("click", () => setPanelOpen(toggle.getAttribute("aria-expanded") !== "true"));
     assistantNavigation.addEventListener("click", returnToAssistant);
-    function openArea(open) {
-        selection = null;
-        resetPager(messages);
-        workspace.hidden = true;
-        dom.workspace.hidden = true;
-        setPanelOpen(false);
-        open();
-        updateNavigation();
-    }
-    dashboardNavigation.addEventListener("click", () => {
-        if (!dashboardWorkspace.hidden) return;
-        closeEducation();
-        openArea(openDashboard);
-    });
-    educationNavigation.addEventListener("click", () => {
-        closeDashboard();
-        openArea(openEducation);
+    areas.forEach(area => {
+        area.navigation.addEventListener("click", () => {
+            if (!area.panel.hidden) return;
+            areas.filter(other => other !== area).forEach(other => other.close());
+            selection = null;
+            resetPager(messages);
+            workspace.hidden = true;
+            dom.workspace.hidden = true;
+            setPanelOpen(false);
+            area.open();
+            updateNavigation();
+        });
     });
     educationBack.addEventListener("click", returnToAssistant);
     back.addEventListener("click", returnToAssistant);

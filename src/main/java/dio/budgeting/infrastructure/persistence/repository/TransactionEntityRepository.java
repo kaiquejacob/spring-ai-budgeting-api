@@ -35,6 +35,27 @@ public interface TransactionEntityRepository
 
     List<TransactionEntity> findTop5ByUserIdOrderByCreatedAtDesc(UUID userId);
 
+    @Query(value = """
+        select t.*
+        from transaction_entity t
+        where t.user_id = :userId
+          and (:fromInclusive is null or t.occurred_at >= :fromInclusive)
+          and (:toExclusive is null or t.occurred_at < :toExclusive)
+          and (:type is null or t.type = :type)
+          and (:category is null or t.category = :category)
+        order by case when t.occurred_at is null then 1 else 0 end, t.occurred_at desc, t.id asc
+        limit :limit offset :offset
+        """, nativeQuery = true)
+    List<TransactionEntity> listForAccount(
+            @Param("userId") UUID userId,
+            @Param("fromInclusive") Instant fromInclusive,
+            @Param("toExclusive") Instant toExclusive,
+            @Param("type") String type,
+            @Param("category") String category,
+            @Param("offset") long offset,
+            @Param("limit") int limit
+    );
+
     @Query("""
         select t.type as type, t.category as category, sum(t.amount) as amountInCents
         from TransactionEntity t

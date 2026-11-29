@@ -1,8 +1,9 @@
 import { getDashboardSummary } from "./api.js";
 import { expireSession } from "./auth.js";
 import { element } from "./dom.js";
-import { categoryNames, formatAmount, formatOccurrence, formatType } from "./render.js";
+import { formatAmount, formatOccurrence } from "./render.js";
 import { state } from "./state.js";
+import { categoryLabel, transactionRow } from "./transaction-row.js";
 
 const workspace = document.querySelector("#dashboard-workspace");
 const scroll = workspace.querySelector(".conversation-scroll");
@@ -85,10 +86,6 @@ async function loadSummary() {
     }
 }
 
-function categoryLabel(category) {
-    return Object.hasOwn(categoryNames, category) ? categoryNames[category] : "Sem categoria";
-}
-
 function categoryBar(label, cents, total) {
     const item = element("li");
     const detail = element("div", "dashboard-category-detail");
@@ -99,21 +96,6 @@ function categoryBar(label, cents, total) {
     fill.style.inlineSize = `${total > 0 ? cents / total * 100 : 0}%`;
     track.append(fill);
     item.append(detail, track);
-    return item;
-}
-
-function transactionRow(transaction) {
-    const item = element("li");
-    const detail = element("div", "dashboard-transaction-detail");
-    detail.append(
-        element("span", "dashboard-description", transaction.description),
-        element("span", "dashboard-transaction-meta", `${categoryLabel(transaction.category)} · ${formatType(transaction.type)}`)
-    );
-    const figures = element("div", "dashboard-transaction-figures");
-    const date = element("time", "dashboard-transaction-meta", formatOccurrence(transaction.occurredAt));
-    date.dateTime = transaction.occurredAt;
-    figures.append(element("span", "dashboard-amount", formatAmount(transaction.amountInCents / 100)), date);
-    item.append(detail, figures);
     return item;
 }
 

@@ -23,7 +23,6 @@
 .dashboard-heading p,
 .dashboard-status,
 .dashboard-empty,
-.dashboard-transaction-meta,
 .dashboard-totals dt {
     color: var(--text-secondary);
 }
@@ -117,35 +116,6 @@
     height: 100%;
     border-radius: inherit;
     background: var(--icon);
-}
-
-.dashboard-transactions li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 12px;
-    padding: 9px 0;
-}
-
-.dashboard-transactions li + li {
-    border-top: 1px solid var(--border);
-}
-
-.dashboard-transaction-detail,
-.dashboard-transaction-figures {
-    display: grid;
-    align-content: start;
-}
-
-.dashboard-description {
-    overflow-wrap: anywhere;
-}
-
-.dashboard-transaction-figures {
-    text-align: right;
-}
-
-.dashboard-transaction-meta {
-    font-size: 12px;
 }
 
 @media (max-width: 760px) {

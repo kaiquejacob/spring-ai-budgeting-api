@@ -3,11 +3,11 @@ package dio.budgeting.application.dashboard;
 import dio.budgeting.application.dashboard.DashboardSummary.CategoryExpense;
 import dio.budgeting.application.dashboard.DashboardSummary.Period;
 import dio.budgeting.application.dashboard.DashboardSummaryReader.CategoryTotal;
+import dio.budgeting.domain.OccurrenceWindow;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
-import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.UUID;
 
@@ -27,10 +27,8 @@ public class DashboardSummaryUseCase {
 
     @Transactional(readOnly = true)
     public DashboardSummary execute(UUID userId) {
-        var today = LocalDate.now(clock);
-        var zone = clock.getZone();
-        var period = new Period(today.withDayOfMonth(1).atStartOfDay(zone).toInstant(),
-                today.plusDays(1).atStartOfDay(zone).toInstant());
+        var window = OccurrenceWindow.currentMonth(clock);
+        var period = new Period(window.fromInclusive(), window.toExclusive());
 
         var totals = reader.totals(userId, period);
         long income = totals.stream().filter(total -> total.type() == INCOME)

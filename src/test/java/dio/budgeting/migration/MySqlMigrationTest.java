@@ -11,6 +11,7 @@ import dio.budgeting.application.proposal.ConfirmPendingTransactionUseCase;
 import dio.budgeting.application.proposal.ExpiredProposalCleanup;
 import dio.budgeting.application.proposal.PendingTransactionException;
 import dio.budgeting.application.proposal.RegisterPendingProposalUseCase;
+import dio.budgeting.application.transaction.ListTransactionsUseCase;
 import dio.budgeting.domain.Category;
 import dio.budgeting.domain.TransactionRepository;
 import dio.budgeting.domain.TransactionType;
@@ -100,6 +101,38 @@ class MySqlMigrationTest {
 
     @Container
     private final MySQLContainer mysql = new MySQLContainer("mysql:8.4");
+
+    @Test
+    void filtersAndPaginatesTransactionHistoryInMySql() {
+        try (var context = startApplication(mysql, SimulatedChat.class)) {
+            var jdbc = new JdbcTemplate(dataSource(mysql));
+            var other = "00000000000000000000000000000020";
+            jdbc.update(INSERT_USER, LEGACY_USER_ID, "history-owner@example.invalid");
+            jdbc.update(INSERT_USER, other, "history-other@example.invalid");
+            insertDashboardEntry(jdbc, 1, LEGACY_USER_ID, "EXPENSE", 101, "2026-11-01 00:00:00");
+            insertDashboardEntry(jdbc, 2, LEGACY_USER_ID, "EXPENSE", 102, "2026-11-01 00:00:00");
+            insertDashboardEntry(jdbc, 3, LEGACY_USER_ID, "EXPENSE", 103, null);
+            insertDashboardEntry(jdbc, 4, LEGACY_USER_ID, "EXPENSE", 104, "2026-11-28 00:00:00");
+            insertDashboardEntry(jdbc, 5, LEGACY_USER_ID, "INCOME", 105, "2026-11-03 00:00:00");
+            insertDashboardEntry(jdbc, 6, other, "EXPENSE", 106, "2026-11-03 00:00:00");
+            insertDashboardEntry(jdbc, 7, LEGACY_USER_ID, "EXPENSE", 107, "2026-11-04 00:00:00");
+            jdbc.update("UPDATE transaction_entity SET category = 'AUTO' WHERE id = UNHEX(?)", "%032x".formatted(7));
+
+            var list = context.getBean(ListTransactionsUseCase.class);
+            var current = ListTransactionsUseCase.Period.CURRENT_MONTH;
+            var first = list.execute(OWNER, current, TransactionType.EXPENSE, Category.GROCERIES, 0, 1);
+            var second = list.execute(OWNER, current, TransactionType.EXPENSE, Category.GROCERIES, 1, 1);
+            assertThat(first.hasNext()).isTrue();
+            assertThat(first.items()).extracting(ListTransactionsUseCase.Item::amountInCents).containsExactly(101L);
+            assertThat(second.hasNext()).isFalse();
+            assertThat(second.items()).extracting(ListTransactionsUseCase.Item::amountInCents).containsExactly(102L);
+
+            var all = list.execute(OWNER, ListTransactionsUseCase.Period.ALL_TIME, null, null, 0, 20);
+            assertThat(all.items()).extracting(ListTransactionsUseCase.Item::amountInCents)
+                    .containsExactly(104L, 107L, 105L, 101L, 102L, 103L);
+            assertThat(all.items().getLast().occurredAt()).isNull();
+        }
+    }
 
     @Test
     void summarizesDashboardWithHalfOpenWindowInMySql() {

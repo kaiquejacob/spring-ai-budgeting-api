@@ -87,6 +87,14 @@ export function getDashboardSummary(signal) {
     return request("/dashboard/summary", null, { signal, cache: "no-store" });
 }
 
+export function getTransactions(filters, page, signal) {
+    const query = new URLSearchParams({ page });
+    for (const [name, value] of filters) {
+        if (value) query.set(name, value);
+    }
+    return request(`/transactions?${query}`, null, { signal, cache: "no-store" });
+}
+
 export function askEducation(question, signal) {
     return request("/education/ask", null, {
         method: "POST",
