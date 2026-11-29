@@ -1,0 +1,138 @@
+.dashboard-content {
+    width: min(100%, 880px);
+    margin-inline: auto;
+    padding: 44px 32px 40px;
+}
+
+.dashboard-heading {
+    margin-bottom: 24px;
+}
+
+.dashboard-heading h1 {
+    width: fit-content;
+    margin: 0;
+    font-size: 28px;
+    font-weight: 500;
+    line-height: 1.25;
+}
+
+.dashboard-heading p {
+    margin: 8px 0 0;
+}
+
+.dashboard-heading p,
+.dashboard-status,
+.dashboard-empty,
+.dashboard-totals dt {
+    color: var(--text-secondary);
+}
+
+.dashboard-error {
+    color: var(--error-text);
+}
+
+.dashboard-status:empty,
+.dashboard-error:empty {
+    margin: 0;
+}
+
+.dashboard-totals {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin: 0;
+}
+
+.dashboard-totals > div {
+    padding: 14px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+}
+
+.dashboard-totals dd,
+.dashboard-amount {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.dashboard-totals dd {
+    margin: 5px 0 0;
+    font-size: clamp(16px, 2.1vw, 22px);
+    overflow-wrap: anywhere;
+}
+
+.dashboard-totals [data-sign="-1"] {
+    color: var(--negative);
+}
+
+.dashboard-totals [data-sign="1"] {
+    color: var(--positive);
+}
+
+.dashboard-section {
+    margin-top: 28px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border);
+}
+
+.dashboard-section h2 {
+    margin: 0 0 12px;
+    font-size: 16px;
+    font-weight: 500;
+}
+
+.dashboard-section ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.dashboard-empty {
+    margin: 0;
+}
+
+.dashboard-categories {
+    display: grid;
+    gap: 12px;
+}
+
+.dashboard-category-detail {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.dashboard-bar {
+    height: 6px;
+    margin-top: 5px;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--border);
+}
+
+.dashboard-bar span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--icon);
+}
+
+@media (max-width: 760px) {
+    .dashboard-content {
+        padding: 22px 16px 28px;
+    }
+
+    .dashboard-totals {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+    }
+
+    .dashboard-totals > div {
+        padding: 10px 14px;
+    }
+
+    .dashboard-totals dd {
+        font-size: 20px;
+    }
+}

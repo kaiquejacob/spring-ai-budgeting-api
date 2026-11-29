@@ -4,12 +4,14 @@ import dio.budgeting.BudgetingApplication;
 import dio.budgeting.application.ai.TransactionAiResponse;
 import dio.budgeting.application.ai.TransactionIntent;
 import dio.budgeting.application.conversation.ConversationSessionService;
+import dio.budgeting.application.dashboard.DashboardSummaryUseCase;
 import dio.budgeting.application.conversation.FinancialChatUseCase;
 import dio.budgeting.application.conversation.SessionAccessDeniedException;
 import dio.budgeting.application.proposal.ConfirmPendingTransactionUseCase;
 import dio.budgeting.application.proposal.ExpiredProposalCleanup;
 import dio.budgeting.application.proposal.PendingTransactionException;
 import dio.budgeting.application.proposal.RegisterPendingProposalUseCase;
+import dio.budgeting.application.transaction.ListTransactionsUseCase;
 import dio.budgeting.domain.Category;
 import dio.budgeting.domain.TransactionRepository;
 import dio.budgeting.domain.TransactionType;
@@ -99,6 +101,78 @@ class MySqlMigrationTest {
 
     @Container
     private final MySQLContainer mysql = new MySQLContainer("mysql:8.4");
+
+    @Test
+    void filtersAndPaginatesTransactionHistoryInMySql() {
+        try (var context = startApplication(mysql, SimulatedChat.class)) {
+            var jdbc = new JdbcTemplate(dataSource(mysql));
+            var other = "00000000000000000000000000000020";
+            jdbc.update(INSERT_USER, LEGACY_USER_ID, "history-owner@example.invalid");
+            jdbc.update(INSERT_USER, other, "history-other@example.invalid");
+            insertDashboardEntry(jdbc, 1, LEGACY_USER_ID, "EXPENSE", 101, "2026-11-01 00:00:00");
+            insertDashboardEntry(jdbc, 2, LEGACY_USER_ID, "EXPENSE", 102, "2026-11-01 00:00:00");
+            insertDashboardEntry(jdbc, 3, LEGACY_USER_ID, "EXPENSE", 103, null);
+            insertDashboardEntry(jdbc, 4, LEGACY_USER_ID, "EXPENSE", 104, "2026-11-28 00:00:00");
+            insertDashboardEntry(jdbc, 5, LEGACY_USER_ID, "INCOME", 105, "2026-11-03 00:00:00");
+            insertDashboardEntry(jdbc, 6, other, "EXPENSE", 106, "2026-11-03 00:00:00");
+            insertDashboardEntry(jdbc, 7, LEGACY_USER_ID, "EXPENSE", 107, "2026-11-04 00:00:00");
+            jdbc.update("UPDATE transaction_entity SET category = 'AUTO' WHERE id = UNHEX(?)", "%032x".formatted(7));
+
+            var list = context.getBean(ListTransactionsUseCase.class);
+            var current = ListTransactionsUseCase.Period.CURRENT_MONTH;
+            var first = list.execute(OWNER, current, TransactionType.EXPENSE, Category.GROCERIES, 0, 1);
+            var second = list.execute(OWNER, current, TransactionType.EXPENSE, Category.GROCERIES, 1, 1);
+            assertThat(first.hasNext()).isTrue();
+            assertThat(first.items()).extracting(ListTransactionsUseCase.Item::amountInCents).containsExactly(101L);
+            assertThat(second.hasNext()).isFalse();
+            assertThat(second.items()).extracting(ListTransactionsUseCase.Item::amountInCents).containsExactly(102L);
+
+            var all = list.execute(OWNER, ListTransactionsUseCase.Period.ALL_TIME, null, null, 0, 20);
+            assertThat(all.items()).extracting(ListTransactionsUseCase.Item::amountInCents)
+                    .containsExactly(104L, 107L, 105L, 101L, 102L, 103L);
+            assertThat(all.items().getLast().occurredAt()).isNull();
+        }
+    }
+
+    @Test
+    void summarizesDashboardWithHalfOpenWindowInMySql() {
+        try (var context = startApplication(mysql, SimulatedChat.class)) {
+            var jdbc = new JdbcTemplate(dataSource(mysql));
+            var other = "00000000000000000000000000000020";
+            jdbc.update(INSERT_USER, LEGACY_USER_ID, "dashboard-owner@example.invalid");
+            jdbc.update(INSERT_USER, other, "dashboard-other@example.invalid");
+
+            insertDashboardEntry(jdbc, 1, LEGACY_USER_ID, "INCOME", 500, "2026-11-01 00:00:00");
+            for (int id = 2; id <= 6; id++) {
+                insertDashboardEntry(jdbc, id, LEGACY_USER_ID, "EXPENSE", 101, "2026-11-27 23:59:59.999999");
+            }
+            insertDashboardEntry(jdbc, 7, LEGACY_USER_ID, "EXPENSE", 900, "2026-10-31 23:59:59.999999");
+            insertDashboardEntry(jdbc, 8, LEGACY_USER_ID, "EXPENSE", 800, "2026-11-28 00:00:00");
+            insertDashboardEntry(jdbc, 9, LEGACY_USER_ID, "EXPENSE", 700, null);
+            insertDashboardEntry(jdbc, 10, other, "EXPENSE", 600, "2026-11-27 23:59:59.999999");
+
+            var summary = context.getBean(DashboardSummaryUseCase.class).execute(OWNER);
+            assertThat(summary.period().fromInclusive()).isEqualTo(Instant.parse("2026-11-01T00:00:00Z"));
+            assertThat(summary.period().toExclusive()).isEqualTo(Instant.parse("2026-11-28T00:00:00Z"));
+            assertThat(summary.incomeInCents()).isEqualTo(500);
+            assertThat(summary.expenseInCents()).isEqualTo(505);
+            assertThat(summary.balanceInCents()).isEqualTo(-5);
+            assertThat(summary.expensesByCategory()).singleElement().satisfies(category -> {
+                assertThat(category.category()).isEqualTo(Category.GROCERIES);
+                assertThat(category.amountInCents()).isEqualTo(505);
+            });
+            assertThat(summary.recentTransactions()).extracting(transaction -> transaction.id())
+                    .containsExactly(new UUID(0, 2), new UUID(0, 3), new UUID(0, 4), new UUID(0, 5), new UUID(0, 6));
+        }
+    }
+
+    private static void insertDashboardEntry(JdbcTemplate jdbc, int id, String user, String type,
+                                             long amount, String occurredAt) {
+        jdbc.update("""
+                INSERT INTO transaction_entity (id, user_id, type, amount, category, occurred_at)
+                VALUES (UNHEX(?), UNHEX(?), ?, ?, 'GROCERIES', ?)
+                """, "%032x".formatted(id), user, type, amount, occurredAt);
+    }
 
     @Test
     void remembersChatInOrderAcrossRestartAndIsolatesConversations() {
