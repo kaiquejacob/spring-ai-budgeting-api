@@ -4,6 +4,7 @@ import dio.budgeting.application.ai.TransactionAiResponse;
 import dio.budgeting.application.ai.TransactionIntent;
 import dio.budgeting.application.transaction.TransactionOutput;
 import dio.budgeting.domain.Category;
+import dio.budgeting.domain.TransactionPeriodPreset;
 import dio.budgeting.domain.TransactionType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -158,12 +159,12 @@ class HandleAiIntentUseCaseTest {
         var response = response(
                 TransactionIntent.SUM_TRANSACTIONS_BY_CATEGORY,
                 Category.GROCERIES,
-                TransactionAiResponse.AiPeriod.THIS_WEEK
+                TransactionPeriodPreset.THIS_WEEK
         );
         when(sumTransactionsByCategoryUseCase.execute(
                 userId,
                 Category.GROCERIES,
-                TransactionAiResponse.AiPeriod.THIS_WEEK
+                TransactionPeriodPreset.THIS_WEEK
         )).thenReturn(12345L);
 
         var result = useCase.execute(userId, response, session);
@@ -171,7 +172,7 @@ class HandleAiIntentUseCaseTest {
         assertEquals(
                 new AiIntentResult.Summarized(
                         Category.GROCERIES,
-                        TransactionAiResponse.AiPeriod.THIS_WEEK,
+                        TransactionPeriodPreset.THIS_WEEK,
                         12345L,
                         sessionId
                 ),
@@ -179,12 +180,12 @@ class HandleAiIntentUseCaseTest {
         );
         var order = inOrder(session, conversationSessionService, sumTransactionsByCategoryUseCase);
         order.verify(session).setLastCategory(Category.GROCERIES);
-        order.verify(session).setLastPeriod(TransactionAiResponse.AiPeriod.THIS_WEEK);
+        order.verify(session).setLastPeriod(TransactionPeriodPreset.THIS_WEEK);
         order.verify(conversationSessionService).save(session);
         order.verify(sumTransactionsByCategoryUseCase).execute(
                 userId,
                 Category.GROCERIES,
-                TransactionAiResponse.AiPeriod.THIS_WEEK
+                TransactionPeriodPreset.THIS_WEEK
         );
     }
 
@@ -204,7 +205,7 @@ class HandleAiIntentUseCaseTest {
         verify(sumTransactionsByCategoryUseCase, never()).execute(
                 userId,
                 Category.GROCERIES,
-                TransactionAiResponse.AiPeriod.THIS_WEEK
+                TransactionPeriodPreset.THIS_WEEK
         );
         verify(conversationSessionService, never()).save(session);
     }
@@ -212,11 +213,11 @@ class HandleAiIntentUseCaseTest {
     @Test
     void shouldApplyLastCategoryAndPeriodFromSession() {
         when(session.lastCategory()).thenReturn(Category.PHARMA);
-        when(session.lastPeriod()).thenReturn(TransactionAiResponse.AiPeriod.CURRENT_MONTH);
+        when(session.lastPeriod()).thenReturn(TransactionPeriodPreset.CURRENT_MONTH);
         when(sumTransactionsByCategoryUseCase.execute(
                 userId,
                 Category.PHARMA,
-                TransactionAiResponse.AiPeriod.CURRENT_MONTH
+                TransactionPeriodPreset.CURRENT_MONTH
         )).thenReturn(9900L);
 
         var result = useCase.execute(
@@ -228,7 +229,7 @@ class HandleAiIntentUseCaseTest {
         assertEquals(
                 new AiIntentResult.Summarized(
                         Category.PHARMA,
-                        TransactionAiResponse.AiPeriod.CURRENT_MONTH,
+                        TransactionPeriodPreset.CURRENT_MONTH,
                         9900L,
                         sessionId
                 ),
@@ -237,7 +238,7 @@ class HandleAiIntentUseCaseTest {
         verify(sumTransactionsByCategoryUseCase).execute(
                 userId,
                 Category.PHARMA,
-                TransactionAiResponse.AiPeriod.CURRENT_MONTH
+                TransactionPeriodPreset.CURRENT_MONTH
         );
     }
 
@@ -281,7 +282,7 @@ class HandleAiIntentUseCaseTest {
     private static TransactionAiResponse response(
             TransactionIntent intent,
             Category category,
-            TransactionAiResponse.AiPeriod period
+            TransactionPeriodPreset period
     ) {
         return new TransactionAiResponse(
                 intent,

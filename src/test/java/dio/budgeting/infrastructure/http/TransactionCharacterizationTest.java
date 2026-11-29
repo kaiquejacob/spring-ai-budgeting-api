@@ -10,6 +10,7 @@ import dio.budgeting.application.transaction.ListRecentTransactionsUseCase;
 import dio.budgeting.application.transaction.SumTransactionsByCategoryUseCase;
 import dio.budgeting.application.transaction.TransactionOutput;
 import dio.budgeting.domain.Category;
+import dio.budgeting.domain.TransactionPeriodPreset;
 import dio.budgeting.infrastructure.persistence.repository.ConversationSessionJpaRepository;
 import dio.budgeting.infrastructure.persistence.repository.TransactionEntityRepository;
 import com.jayway.jsonpath.JsonPath;
@@ -152,7 +153,7 @@ class TransactionCharacterizationTest {
                 .andExpect(status().isCreated());
 
         var user = UUID.fromString(USER_1);
-        assertEquals(1200L, sumTransactions.execute(user, Category.GROCERIES, TransactionAiResponse.AiPeriod.YESTERDAY));
+        assertEquals(1200L, sumTransactions.execute(user, Category.GROCERIES, TransactionPeriodPreset.YESTERDAY));
         assertEquals(List.of("Yesterday", "Today"),
                 recentTransactions.execute(user).stream().map(TransactionOutput::description).toList());
     }

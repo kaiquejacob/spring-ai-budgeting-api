@@ -1,6 +1,5 @@
 package dio.budgeting.domain;
 
-import dio.budgeting.application.ai.TransactionAiResponse;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -26,11 +25,11 @@ class TransactionPeriodTest {
         );
 
         var today = TransactionPeriod.from(
-                TransactionAiResponse.AiPeriod.TODAY,
+                TransactionPeriodPreset.TODAY,
                 clock
         );
         var month = TransactionPeriod.from(
-                TransactionAiResponse.AiPeriod.CURRENT_MONTH,
+                TransactionPeriodPreset.CURRENT_MONTH,
                 clock
         );
 
@@ -53,11 +52,11 @@ class TransactionPeriodTest {
         );
 
         var today = TransactionPeriod.from(
-                TransactionAiResponse.AiPeriod.TODAY,
+                TransactionPeriodPreset.TODAY,
                 clock
         );
         var month = TransactionPeriod.from(
-                TransactionAiResponse.AiPeriod.CURRENT_MONTH,
+                TransactionPeriodPreset.CURRENT_MONTH,
                 clock
         );
 
@@ -83,7 +82,7 @@ class TransactionPeriodTest {
             );
 
             var period = TransactionPeriod.from(
-                    TransactionAiResponse.AiPeriod.CURRENT_MONTH,
+                    TransactionPeriodPreset.CURRENT_MONTH,
                     clock
             );
 
@@ -99,7 +98,7 @@ class TransactionPeriodTest {
     @Test
     void shouldReturnTodayRange() {
         var period = TransactionPeriod.from(
-                TransactionAiResponse.AiPeriod.TODAY,
+                TransactionPeriodPreset.TODAY,
                 TEST_CLOCK
         );
 
@@ -116,7 +115,7 @@ class TransactionPeriodTest {
     @Test
     void shouldReturnYesterdayRange() {
         var period = TransactionPeriod.from(
-                TransactionAiResponse.AiPeriod.YESTERDAY,
+                TransactionPeriodPreset.YESTERDAY,
                 TEST_CLOCK
         );
 
@@ -133,7 +132,7 @@ class TransactionPeriodTest {
     @Test
     void shouldReturnCurrentMonthRange() {
         var period = TransactionPeriod.from(
-                TransactionAiResponse.AiPeriod.CURRENT_MONTH,
+                TransactionPeriodPreset.CURRENT_MONTH,
                 TEST_CLOCK
         );
 

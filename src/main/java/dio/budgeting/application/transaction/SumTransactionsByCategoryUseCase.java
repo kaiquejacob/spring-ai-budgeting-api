@@ -1,8 +1,8 @@
 package dio.budgeting.application.transaction;
 
-import dio.budgeting.application.ai.TransactionAiResponse;
 import dio.budgeting.domain.Category;
 import dio.budgeting.domain.TransactionPeriod;
+import dio.budgeting.domain.TransactionPeriodPreset;
 import dio.budgeting.domain.TransactionRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,7 +28,7 @@ public class SumTransactionsByCategoryUseCase {
     public long execute(
             UUID userId,
             Category category,
-            TransactionAiResponse.AiPeriod period
+            TransactionPeriodPreset period
     ) {
         var transactionPeriod = TransactionPeriod.from(period, clock);
 

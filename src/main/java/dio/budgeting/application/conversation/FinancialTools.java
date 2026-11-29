@@ -1,8 +1,8 @@
 package dio.budgeting.application.conversation;
 
-import dio.budgeting.application.ai.TransactionAiResponse;
 import dio.budgeting.application.transaction.TransactionOutput;
 import dio.budgeting.domain.Category;
+import dio.budgeting.domain.TransactionPeriodPreset;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 
@@ -45,7 +45,7 @@ public class FinancialTools {
                     Período: TODAY, YESTERDAY, THIS_WEEK, LAST_WEEK,
                     CURRENT_MONTH, LAST_MONTH ou ALL_TIME
                     """)
-            TransactionAiResponse.AiPeriod period
+            TransactionPeriodPreset period
     ) {
         var totalInCents = sumTransactionsByCategoryUseCase.execute(
                 userId,

@@ -1,7 +1,5 @@
 package dio.budgeting.domain;
 
-import dio.budgeting.application.ai.TransactionAiResponse;
-
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -15,7 +13,7 @@ public record TransactionPeriod(
 ) {
 
     public static TransactionPeriod from(
-            TransactionAiResponse.AiPeriod period,
+            TransactionPeriodPreset period,
             Clock clock
     ) {
         var zone = clock.getZone();

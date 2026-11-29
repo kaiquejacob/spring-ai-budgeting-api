@@ -6,6 +6,7 @@ import dio.budgeting.application.ai.TransactionIntent;
 import dio.budgeting.application.assistant.ProcessReceiptImageUseCase;
 import dio.budgeting.application.assistant.ProcessTransactionAudioWithRetryUseCase;
 import dio.budgeting.domain.Category;
+import dio.budgeting.domain.TransactionPeriodPreset;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -206,10 +207,11 @@ class AuthHttpTest {
                 .andExpect(jsonPath("$[0].description").value("Compra Bob"));
 
         when(audio.execute(any())).thenReturn(new TransactionAiResponse(TransactionIntent.SUM_TRANSACTIONS_BY_CATEGORY,
-                null, null, Category.GROCERIES, TransactionAiResponse.AiPeriod.ALL_TIME, null, null));
+                null, null, Category.GROCERIES, TransactionPeriodPreset.ALL_TIME, null, null));
         mvc.perform(multipart("/transactions/ai").file(audioFile()).session(alice.csrf().session())
                         .header(alice.csrf().header(), alice.csrf().token()).header("X-User-Id", bob.id()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.totalAmount").value(11.0));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalAmount").value(11.0))
+                .andExpect(jsonPath("$.period").value("ALL_TIME"));
         mvc.perform(multipart("/transactions/ai").file(audioFile()).session(bob.csrf().session())
                         .header(bob.csrf().header(), bob.csrf().token()).header("X-User-Id", alice.id()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalAmount").value(29.0));

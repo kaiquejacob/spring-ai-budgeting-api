@@ -5,6 +5,7 @@ import dio.budgeting.application.ai.TransactionIntent;
 import dio.budgeting.domain.Category;
 import dio.budgeting.domain.InvalidTransactionException;
 import dio.budgeting.domain.Transaction;
+import dio.budgeting.domain.TransactionPeriodPreset;
 import dio.budgeting.domain.TransactionType;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -18,7 +19,7 @@ record AiTransactionExtraction(
         JsonNode description,
         JsonNode amountInCents,
         JsonNode category,
-        TransactionAiResponse.AiPeriod period,
+        TransactionPeriodPreset period,
         String messageToUser,
         String s,
         JsonNode type,

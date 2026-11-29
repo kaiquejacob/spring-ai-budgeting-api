@@ -163,6 +163,12 @@ class ProviderSchemaPayloadTest {
         assertThat(properties.path("amountInCents").path("type").asString()).isEqualTo("integer");
         assertThat(properties.path("category").path("enum")).extracting(JsonNode::asString)
                 .containsExactlyInAnyOrderElementsOf(Arrays.stream(Category.values()).map(Enum::name).toList());
+        var periodVariants = properties.path("period").path("anyOf");
+        assertThat(periodVariants).hasSize(2);
+        assertThat(periodVariants.get(0).path("type").asString()).isEqualTo("string");
+        assertThat(periodVariants.get(0).path("enum")).extracting(JsonNode::asString)
+                .containsExactly("TODAY", "YESTERDAY", "THIS_WEEK", "LAST_WEEK", "CURRENT_MONTH", "LAST_MONTH", "ALL_TIME");
+        assertThat(periodVariants.get(1).path("type").asString()).isEqualTo("null");
         assertThat(properties.path("type").path("type").asString()).isEqualTo("string");
         assertThat(properties.path("occurredOn").path("type").asString()).isEqualTo("string");
     }

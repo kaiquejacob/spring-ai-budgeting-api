@@ -1,8 +1,8 @@
 package dio.budgeting.application.assistant;
 
-import dio.budgeting.application.ai.TransactionAiResponse.AiPeriod;
 import dio.budgeting.application.ai.TransactionIntent;
 import dio.budgeting.domain.Category;
+import dio.budgeting.domain.TransactionPeriodPreset;
 import dio.budgeting.domain.TransactionType;
 
 import java.util.Arrays;
@@ -26,7 +26,7 @@ final class TransactionExtractionSchema {
                         "description", Map.of("type", "string"),
                         "amountInCents", Map.of("type", "integer"),
                         "category", stringEnum(Category.values()),
-                        "period", Map.of("anyOf", List.of(stringEnum(AiPeriod.values()), Map.of("type", "null"))),
+                        "period", Map.of("anyOf", List.of(stringEnum(TransactionPeriodPreset.values()), Map.of("type", "null"))),
                         "messageToUser", Map.of("type", List.of("string", "null")),
                         "s", Map.of("type", List.of("string", "null")),
                         "type", stringEnum(TransactionType.values()),

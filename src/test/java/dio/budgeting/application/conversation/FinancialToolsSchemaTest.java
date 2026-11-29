@@ -22,13 +22,21 @@ class FinancialToolsSchemaTest {
                 .map(callback -> callback.getToolDefinition())
                 .filter(tool -> tool.name().equals(toolName))
                 .findFirst().orElseThrow();
-        var category = JsonMapper.builder().build().readTree(definition.inputSchema())
-                .path("properties").path("category");
+        var properties = JsonMapper.builder().build().readTree(definition.inputSchema()).path("properties");
+        var category = properties.path("category");
 
         System.out.println(toolName + ": " + category);
         assertThat(category.path("type").asString()).isEqualTo("string");
         assertThat(category.path("enum").isArray()).isTrue();
         assertThat(category.path("enum")).extracting(JsonNode::asString)
                 .containsExactlyInAnyOrderElementsOf(Arrays.stream(Category.values()).map(Enum::name).toList());
+
+        if (toolName.equals("sum-transactions-by-category")) {
+            var period = properties.path("period");
+            assertThat(period.path("type").asString()).isEqualTo("string");
+            assertThat(period.path("enum")).extracting(JsonNode::asString)
+                    .containsExactlyInAnyOrder("TODAY", "YESTERDAY", "THIS_WEEK", "LAST_WEEK",
+                            "CURRENT_MONTH", "LAST_MONTH", "ALL_TIME");
+        }
     }
 }

@@ -3,6 +3,7 @@ package dio.budgeting.application.assistant;
 import dio.budgeting.application.ai.TransactionAiResponse;
 import dio.budgeting.application.transaction.TransactionOutput;
 import dio.budgeting.domain.Category;
+import dio.budgeting.domain.TransactionPeriodPreset;
 
 import java.util.List;
 import java.util.UUID;
@@ -44,7 +45,7 @@ public sealed interface AiIntentResult
 
     record Summarized(
             Category category,
-            TransactionAiResponse.AiPeriod period,
+            TransactionPeriodPreset period,
             long totalInCents,
             UUID sessionId
     ) implements AiIntentResult {
