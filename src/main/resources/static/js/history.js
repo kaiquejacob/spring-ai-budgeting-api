@@ -6,11 +6,13 @@ import { state } from "./state.js";
 import { closeEducation, initializeEducation, openEducation } from "./education.js";
 import { closeDashboard, initializeDashboard, openDashboard } from "./dashboard.js";
 import { closeTransactions, initializeTransactions, openTransactions } from "./transactions.js";
+import { closeQuotes, initializeQuotes, openQuotes } from "./quotes.js";
 
 const assistantNavigation = document.querySelector("#assistant-navigation");
 const areas = [
     { id: "dashboard", open: openDashboard, close: closeDashboard },
     { id: "transactions", open: openTransactions, close: closeTransactions },
+    { id: "quotes", open: openQuotes, close: closeQuotes },
     { id: "education", open: openEducation, close: closeEducation }
 ].map(area => ({
     ...area,
@@ -192,6 +194,7 @@ export function initializeHistory() {
     initializeEducation();
     initializeDashboard();
     initializeTransactions();
+    initializeQuotes();
     toggle.addEventListener("click", () => setPanelOpen(toggle.getAttribute("aria-expanded") !== "true"));
     assistantNavigation.addEventListener("click", returnToAssistant);
     areas.forEach(area => {

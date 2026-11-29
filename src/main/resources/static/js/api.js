@@ -87,6 +87,10 @@ export function getDashboardSummary(signal) {
     return request("/dashboard/summary", null, { signal, cache: "no-store" });
 }
 
+export function getQuotes(signal) {
+    return request("/quotes", null, { signal, cache: "no-store" });
+}
+
 export function getTransactions(filters, page, signal) {
     const query = new URLSearchParams({ page });
     for (const [name, value] of filters) {
