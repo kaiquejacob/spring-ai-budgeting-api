@@ -1181,7 +1181,7 @@ a.education-source-title {
 
     .sidebar-navigation {
         grid-column: 1 / -1;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+        grid-template-columns: auto auto minmax(0, 1fr);
     }
 
     .sidebar-navigation .navigation-item {
@@ -1190,7 +1190,7 @@ a.education-source-title {
     }
 
     .sidebar-navigation svg {
-        flex-shrink: 0;
+        display: none;
     }
 
     .sidebar-navigation .active-indicator {

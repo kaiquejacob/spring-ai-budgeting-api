@@ -4,8 +4,11 @@ import { dom, element } from "./dom.js";
 import { createMessage } from "./render.js";
 import { state } from "./state.js";
 import { closeEducation, initializeEducation, openEducation } from "./education.js";
+import { closeDashboard, initializeDashboard, openDashboard } from "./dashboard.js";
 
 const assistantNavigation = document.querySelector("#assistant-navigation");
+const dashboardNavigation = document.querySelector("#dashboard-navigation");
+const dashboardWorkspace = document.querySelector("#dashboard-workspace");
 const educationNavigation = document.querySelector("#education-navigation");
 const educationBack = document.querySelector("#education-back");
 const toggle = document.querySelector("#recent-toggle");
@@ -44,10 +47,11 @@ function resetPager(pager) {
 }
 
 function updateNavigation() {
-    const buttons = [assistantNavigation, educationNavigation, ...recent.items.querySelectorAll("button")];
+    const buttons = [assistantNavigation, dashboardNavigation, educationNavigation, ...recent.items.querySelectorAll("button")];
     for (const button of buttons) {
         const current = button === assistantNavigation ? !dom.workspace.hidden :
-            button === educationNavigation ? dom.workspace.hidden && selection === null :
+            button === dashboardNavigation ? !dashboardWorkspace.hidden :
+            button === educationNavigation ? dom.workspace.hidden && dashboardWorkspace.hidden && selection === null :
                 button.dataset.id === selection;
         button.classList.toggle("navigation-item-active", current);
         if (current) button.setAttribute("aria-current", "page");
@@ -59,6 +63,7 @@ function showAssistant() {
     selection = null;
     resetPager(messages);
     closeEducation();
+    closeDashboard();
     workspace.hidden = true;
     dom.workspace.hidden = false;
     updateNavigation();
@@ -71,7 +76,7 @@ function visibleNavigation() {
 export function returnToAssistant() {
     if (!dom.workspace.hidden) return;
     showAssistant();
-    (dom.input.disabled ? visibleNavigation() : dom.input).focus();
+    (dom.input.disabled ? dom.form : dom.input).focus();
 }
 
 export function clearHistory() {
@@ -89,6 +94,7 @@ function conversationButton({ conversationId, preview }) {
     button.append(element("span", "recent-preview", preview));
     button.addEventListener("click", () => {
         closeEducation();
+        closeDashboard();
         selection = conversationId;
         resetPager(messages);
         setPanelOpen(false);
@@ -180,16 +186,26 @@ function loadMessages() {
 
 export function initializeHistory() {
     initializeEducation();
+    initializeDashboard();
     toggle.addEventListener("click", () => setPanelOpen(toggle.getAttribute("aria-expanded") !== "true"));
     assistantNavigation.addEventListener("click", returnToAssistant);
-    educationNavigation.addEventListener("click", () => {
+    function openArea(open) {
         selection = null;
         resetPager(messages);
         workspace.hidden = true;
         dom.workspace.hidden = true;
         setPanelOpen(false);
-        openEducation();
+        open();
         updateNavigation();
+    }
+    dashboardNavigation.addEventListener("click", () => {
+        if (!dashboardWorkspace.hidden) return;
+        closeEducation();
+        openArea(openDashboard);
+    });
+    educationNavigation.addEventListener("click", () => {
+        closeDashboard();
+        openArea(openEducation);
     });
     educationBack.addEventListener("click", returnToAssistant);
     back.addEventListener("click", returnToAssistant);

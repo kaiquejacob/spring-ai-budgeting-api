@@ -83,6 +83,10 @@ export function getConversations(page, signal) {
     return request(`/conversations?page=${page}`, null, { signal });
 }
 
+export function getDashboardSummary(signal) {
+    return request("/dashboard/summary", null, { signal, cache: "no-store" });
+}
+
 export function askEducation(question, signal) {
     return request("/education/ask", null, {
         method: "POST",

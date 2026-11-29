@@ -26,7 +26,7 @@ const typeNames = {
     EXPENSE: "Despesa"
 };
 
-const categoryNames = {
+export const categoryNames = {
     GROCERIES: "Mercado",
     PHARMA: "Farmácia",
     AUTO: "Automóvel"
@@ -199,19 +199,19 @@ function addDetail(list, label, value) {
     list.append(row);
 }
 
-function formatAmount(amount) {
+export function formatAmount(amount) {
     return typeof amount === "number" && Number.isFinite(amount)
         ? currency.format(amount)
         : "Valor não informado";
 }
 
-function formatType(type) {
+export function formatType(type) {
     return typeof type === "string" && Object.hasOwn(typeNames, type)
         ? typeNames[type]
         : "Tipo não informado";
 }
 
-function formatOccurrence(occurredAt) {
+export function formatOccurrence(occurredAt) {
     const isoTimestamp = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
     const match = typeof occurredAt === "string" ? isoTimestamp.exec(occurredAt) : null;
     if (!match) {
