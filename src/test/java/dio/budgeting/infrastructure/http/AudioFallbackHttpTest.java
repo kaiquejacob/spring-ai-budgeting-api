@@ -29,6 +29,7 @@ import static dio.budgeting.infrastructure.http.AuthenticatedTestSession.authent
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
@@ -39,7 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "spring.ai.openai.base-url=https://groq.invalid",
-        "app.gemini.base-url=https://gemini.invalid", "app.gemini.model=test",
+        "app.gemini.base-url=https://gemini.invalid", "app.gemini.model=test", "app.gemini.api-key=audio-fixture",
         "app.ai.chat.audio-gemini-fallback-enabled=true"
 })
 @AutoConfigureMockMvc
@@ -88,9 +89,13 @@ class AudioFallbackHttpTest {
                 });
         var output = valid ? VALID : VALID.replace("2590", "\"2590\"");
         stub.server().expect(requestTo(GEMINI))
+                .andExpect(header("x-goog-api-key", "audio-fixture"))
+                .andExpect(jsonPath("$.systemInstruction.parts[0].text", containsString("GROCERIES")))
                 .andExpect(jsonPath("$.contents[0].parts[0].text", containsString(TRANSCRIPT)))
                 .andExpect(jsonPath("$.contents[0].parts[0].text", containsString("2026-11-23")))
                 .andExpect(jsonPath("$.contents[0].parts[1]").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.generationConfig.responseMimeType").value("application/json"))
+                .andExpect(jsonPath("$.generationConfig.responseJsonSchema").doesNotHaveJsonPath())
                 .andRespond(withSuccess(JSON.writeValueAsString(Map.of(
                         "candidates", List.of(Map.of("content", Map.of("parts", List.of(Map.of("text", output))))))),
                         MediaType.APPLICATION_JSON));
@@ -207,12 +212,15 @@ class AudioFallbackHttpTest {
         stub.server().verify();
     }
 
-    @Test
-    void bothUnavailableReturnExistingPublicErrorWithoutAdditionalRequests() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void bothUnavailableReturnExistingPublicErrorWithoutAdditionalRequests(boolean timeout) throws Exception {
         stub.server().expect(requestTo(AUDIO)).andRespond(withException(new SocketTimeoutException("first timeout")));
         expectTranscription();
         stub.server().expect(requestTo(CHAT)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
-        stub.server().expect(requestTo(GEMINI)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        stub.server().expect(requestTo(GEMINI))
+                .andRespond(timeout ? withException(new SocketTimeoutException("Gemini timeout"))
+                        : withStatus(HttpStatus.SERVICE_UNAVAILABLE));
 
         mvc.perform(audio()).andExpect(status().isServiceUnavailable())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers

@@ -1,14 +1,12 @@
 package dio.budgeting.application.assistant;
 
+import dio.budgeting.application.ai.GeminiContentClient;
 import dio.budgeting.domain.Category;
-import dio.budgeting.infrastructure.ai.GeminiProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 
@@ -27,30 +25,23 @@ public class ProcessReceiptImageUseCase {
     private static final Logger log =
             LoggerFactory.getLogger(ProcessReceiptImageUseCase.class);
 
-    private final GeminiProperties geminiProperties;
-    private final RestClient restClient;
+    private final GeminiContentClient gemini;
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final Map<String, Object> generationConfig;
 
     public ProcessReceiptImageUseCase(
-            GeminiProperties geminiProperties,
-            RestClient.Builder restClientBuilder,
+            GeminiContentClient gemini,
             ObjectMapper objectMapper,
             Clock clock,
             @Value("${app.gemini.receipt-json-schema-enabled:false}") boolean schemaEnabled
     ) {
-        this.geminiProperties = geminiProperties;
+        this.gemini = gemini;
         this.objectMapper = objectMapper;
         this.clock = clock;
         this.generationConfig = schemaEnabled
                 ? Map.of("responseMimeType", "application/json", "responseJsonSchema", TransactionExtractionSchema.RECEIPT)
                 : Map.of("responseMimeType", "application/json");
-
-        this.restClient = restClientBuilder
-                .baseUrl(geminiProperties.baseUrl())
-                .defaultHeader("x-goog-api-key", geminiProperties.apiKey())
-                .build();
     }
 
     public TransactionAiResponse execute(
@@ -114,12 +105,7 @@ public class ProcessReceiptImageUseCase {
                     "generationConfig", generationConfig
             );
 
-            var response = restClient.post()
-                    .uri("/models/{model}:generateContent", geminiProperties.model())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(requestBody)
-                    .retrieve()
-                    .body(String.class);
+            var response = gemini.generateContent(requestBody);
 
             return parseResponse(response, reference);
         } catch (Exception exception) {

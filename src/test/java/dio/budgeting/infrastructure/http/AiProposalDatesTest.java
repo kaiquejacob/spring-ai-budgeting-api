@@ -63,7 +63,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
-        "app.gemini.base-url=https://gemini.example", "app.gemini.model=test",
+        "app.gemini.base-url=https://gemini.example", "app.gemini.model=test", "app.gemini.api-key=compare-fixture",
         "app.ai.chat.audio-json-schema-enabled=true", "app.gemini.receipt-json-schema-enabled=true"
 })
 @AutoConfigureMockMvc
@@ -311,6 +311,12 @@ class AiProposalDatesTest {
         var result = "{" + CREATE_FIELDS + ",\"type\":\"TRANSFER\",\"occurredOn\":\"2026-12-31\"}";
         when(comparisonGroq.call(any(Prompt.class))).thenReturn(groqResponse(result));
         gemini.server().expect(requestTo("https://gemini.example/models/test:generateContent"))
+                .andExpect(MockRestRequestMatchers.header("x-goog-api-key", "compare-fixture"))
+                .andExpect(MockRestRequestMatchers.jsonPath("$.contents[0].parts[0].text",
+                        containsString("Comprei no mercado")))
+                .andExpect(MockRestRequestMatchers.jsonPath("$.systemInstruction").doesNotHaveJsonPath())
+                .andExpect(MockRestRequestMatchers.jsonPath("$.generationConfig.responseMimeType")
+                        .value("application/json"))
                 .andExpect(MockRestRequestMatchers.jsonPath("$.generationConfig.responseJsonSchema")
                         .doesNotHaveJsonPath())
                 .andRespond(withSuccess(geminiBody(result), MediaType.APPLICATION_JSON));

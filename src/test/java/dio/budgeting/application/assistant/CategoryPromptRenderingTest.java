@@ -2,6 +2,7 @@ package dio.budgeting.application.assistant;
 
 import dio.budgeting.domain.Category;
 import dio.budgeting.infrastructure.ai.FinancialChatClientConfiguration;
+import dio.budgeting.infrastructure.ai.GeminiHttpClient;
 import dio.budgeting.infrastructure.ai.GeminiProperties;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -77,8 +78,8 @@ class CategoryPromptRenderingTest {
                         not(containsString("{categories}")))))
                 .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
         var useCase = new ProcessReceiptImageUseCase(
-                new GeminiProperties("test", "https://gemini.example", "test"),
-                builder, JsonMapper.builder().build(), Clock.systemUTC(), false);
+                new GeminiHttpClient(new GeminiProperties("test", "https://gemini.example", "test"), builder),
+                JsonMapper.builder().build(), Clock.systemUTC(), false);
         var image = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB), "png", image);
 
