@@ -31,7 +31,11 @@ public final class OllamaEducationEmbedder implements FinancialEducationEmbedder
     private final Duration requestTimeout;
 
     public OllamaEducationEmbedder() {
-        this(URI.create("http://127.0.0.1:11434/api/embed"), DEFAULT_REQUEST_TIMEOUT);
+        this(11434);
+    }
+
+    OllamaEducationEmbedder(int port) {
+        this(URI.create("http://127.0.0.1:" + port + "/api/embed"), DEFAULT_REQUEST_TIMEOUT);
     }
 
     OllamaEducationEmbedder(URI endpoint, Duration requestTimeout) {
