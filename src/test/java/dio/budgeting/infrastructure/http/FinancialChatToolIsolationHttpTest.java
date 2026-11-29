@@ -87,7 +87,7 @@ class FinancialChatToolIsolationHttpTest {
     private Account seed(String name, long currentCents, long pastCents, long otherCents) throws Exception {
         var registration = mvc.perform(post("/auth/register").with(csrf().asHeader())
                         .contentType(MediaType.APPLICATION_JSON).content("""
-                                {"email":"%s@example.invalid","password":"fixture-password"}
+                                {"displayName":"Conta de teste","email":"%s@example.invalid","password":"fixture-password"}
                                 """.formatted(name)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         UUID accountId = UUID.fromString(JsonPath.read(registration, "$.id"));

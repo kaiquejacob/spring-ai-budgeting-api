@@ -21,6 +21,9 @@ public class Account {
     @Column(nullable = false, unique = true)
     private String email;
 
+    @Column(name = "display_name", nullable = false, length = 80)
+    private String displayName;
+
     @Column(nullable = false)
     private String passwordHash;
 
@@ -30,8 +33,9 @@ public class Account {
     protected Account() {
     }
 
-    Account(String email, String passwordHash, Instant createdAt) {
+    Account(String email, String displayName, String passwordHash, Instant createdAt) {
         this.email = email;
+        this.displayName = displayName;
         this.passwordHash = passwordHash;
         this.createdAt = createdAt;
     }
@@ -42,6 +46,10 @@ public class Account {
 
     String email() {
         return email;
+    }
+
+    String displayName() {
+        return displayName;
     }
 
     String passwordHash() {

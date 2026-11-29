@@ -163,7 +163,7 @@ class TransactionUploadValidationTest {
         var registration = client.send(request("/auth/register")
                 .header(csrf.header(), csrf.token()).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString("""
-                        {"email":"%s","password":"%s"}
+                        {"displayName":"Conta de teste","email":"%s","password":"%s"}
                         """.formatted(email, password))).build(), HttpResponse.BodyHandlers.discarding());
         assertThat(registration.statusCode()).isEqualTo(201);
         var login = client.send(request("/auth/login")

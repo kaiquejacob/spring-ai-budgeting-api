@@ -18,7 +18,7 @@ final class AuthenticatedTestSession {
 
     static RequestPostProcessor authenticated(String id) {
         return request -> {
-            var principal = new AccountPrincipal(UUID.fromString(id), id + "@example.invalid", "");
+            var principal = new AccountPrincipal(UUID.fromString(id), id + "@example.invalid", "Conta de teste", "");
             var authentication = UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of());
             request.getSession().setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
                     new SecurityContextImpl(authentication));

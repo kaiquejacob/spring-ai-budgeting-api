@@ -30,6 +30,10 @@
         <p id="access-error" class="access-feedback access-error" role="alert" hidden></p>
         <button id="access-retry" class="button button-primary access-primary" type="button" hidden>Tentar novamente</button>
         <form id="access-form" class="access-form" hidden>
+            <div id="access-name-field" class="access-field" hidden>
+                <label for="access-display-name">Nome de exibição</label>
+                <input id="access-display-name" name="displayName" type="text" autocomplete="nickname" disabled>
+            </div>
             <div class="access-field">
                 <label for="access-email">E-mail</label>
                 <input id="access-email" name="email" type="email" autocomplete="username" maxlength="255" required>
@@ -37,6 +41,11 @@
             <div class="access-field">
                 <label for="access-password">Senha</label>
                 <input id="access-password" name="password" type="password" autocomplete="current-password" required>
+                <div id="access-password-options" class="access-password-options" hidden>
+                    <span id="access-password-hint">Use pelo menos 8 caracteres</span>
+                    <button id="access-password-toggle" class="access-secondary" type="button"
+                            aria-controls="access-password">Mostrar senha</button>
+                </div>
             </div>
             <button id="access-submit" class="button button-primary access-primary" type="submit">Entrar</button>
             <button id="access-switch" class="access-secondary" type="button">Criar conta</button>
@@ -100,7 +109,7 @@
             <div class="user-chip">
                 <span id="user-avatar" class="user-avatar" aria-hidden="true"></span>
                 <span class="user-details">
-                    <span id="user-email" class="user-name"></span>
+                    <span id="user-name" class="user-name"></span>
                 </span>
                 <button id="logout" class="user-logout" type="button">Sair</button>
             </div>

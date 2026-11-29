@@ -76,10 +76,10 @@ Os dados são armazenados em MySQL 8.4. O código está organizado em camadas de
 A interface é servida pelo próprio Spring Boot em `src/main/resources/static`, sem etapa de build. O JavaScript usa módulos ES em `static/js`, com a autenticação em `auth.js` e as requisições em `api.js`. Os tokens de design ficam em [`static/css/tokens.css`](src/main/resources/static/css/tokens.css). Consulte também o [DESIGN.md](DESIGN.md).
 
 1. Acesse `http://localhost:8080/`.
-2. Em **Criar conta**, informe seu e-mail e uma senha de pelo menos oito caracteres. Após o cadastro, a tela volta ao login com o e-mail preenchido.
+2. Em **Criar conta**, informe seu nome de exibição, e-mail e uma senha de pelo menos oito caracteres. Selecione **Criar minha conta**. Após o cadastro, a tela volta ao login com o e-mail preenchido e a senha limpa e oculta.
 3. Digite a senha e selecione **Entrar**. Se já tiver conta, comece por este passo.
 4. Faça perguntas sobre suas movimentações ou envie um recibo ou áudio. Revise a proposta antes de confirmar o registro.
-5. Para encerrar a sessão, selecione **Sair** junto ao seu e-mail.
+5. Para encerrar a sessão, selecione **Sair** junto ao seu nome de exibição.
 
 **Recentes** lista as conversas da conta por data da última troca, da mais recente à mais antiga. Selecione uma conversa para ler suas perguntas e respostas em modo somente leitura. **Carregar mais** mostra outras conversas e **Carregar mais mensagens** exibe as próximas trocas do histórico. **Voltar ao assistente** retorna à área de envio de mensagens e arquivos.
 
@@ -175,9 +175,9 @@ As rotas em `/transactions`, `/conversations` e `/education` exigem uma sessão 
 | Método e rota | Entrada | Resposta |
 |---|---|---|
 | `GET /auth/csrf` | Sem corpo, acessível antes do login | `200` com `{ "headerName": "X-CSRF-TOKEN", "token": "..." }` |
-| `POST /auth/register` | JSON com `email` e `password`, mais o header CSRF | `201` com `id` e `email`, `400` para dados inválidos ou `409` para e-mail duplicado |
+| `POST /auth/register` | JSON com `displayName`, `email` e `password`, mais o header CSRF | `201` com `id`, `email` e `displayName`, `400` para dados inválidos ou `409` para e-mail duplicado |
 | `POST /auth/login` | Formulário `application/x-www-form-urlencoded` com `email` e `password`, mais o header CSRF | `204` sem corpo, com renovação da sessão, ou `401` para credenciais inválidas |
-| `GET /auth/me` | Cookie de sessão | `200` com `id` e `email` ou `401` sem sessão autenticada |
+| `GET /auth/me` | Cookie de sessão | `200` com `id`, `email` e `displayName` ou `401` sem sessão autenticada |
 | `POST /auth/logout` | Cookie e header CSRF, sem corpo | `204` sem corpo, com encerramento da sessão |
 
 Preserve o cookie `JSESSIONID` nas requisições ao mesmo servidor. No navegador,
@@ -189,18 +189,23 @@ anterior e consulte `GET /auth/csrf` novamente antes da próxima escrita. Nas
 rotas de negócio, `401` indica ausência de sessão autenticada e uma escrita
 autenticada com CSRF ausente ou inválido recebe `403`.
 
+O cadastro exige um `displayName` de 1 a 80 caracteres após remover os espaços
+das extremidades. O nome aceita acentos e espaços internos. O login usa e-mail
+e senha.
+
 Exemplo com PowerShell 7 para cadastro, login, consulta da conta e envio de
 recibo. Use um e-mail novo para executar o cadastro pela primeira vez.
 
 ```powershell
 $base = 'http://localhost:8080'
+$displayName = Read-Host 'Nome de exibição'
 $email = Read-Host 'E-mail'
 $password = Read-Host 'Senha' -MaskInput
 $csrf = Invoke-RestMethod "$base/auth/csrf" -SessionVariable webSession
 $headers = @{ ($csrf.headerName) = $csrf.token }
 
 Invoke-RestMethod "$base/auth/register" -Method Post -WebSession $webSession -Headers $headers `
-    -ContentType 'application/json' -Body (@{ email = $email; password = $password } | ConvertTo-Json)
+    -ContentType 'application/json' -Body (@{ displayName = $displayName; email = $email; password = $password } | ConvertTo-Json)
 Invoke-RestMethod "$base/auth/login" -Method Post -WebSession $webSession -Headers $headers `
     -ContentType 'application/x-www-form-urlencoded' -Body @{ email = $email; password = $password }
 Remove-Variable password
@@ -316,9 +321,9 @@ Após alterações no código, reconstrua a imagem com o mesmo comando.
 
 Para uma instalação nova ou dados de demonstração, provisione o schema vazio
 `budgeting_login_dev` no MySQL do Compose e conceda acesso ao usuário da
-aplicação. O Flyway aplica V1 a V8 na inicialização. Para usar um banco com
-dados existentes, confira primeiro o [procedimento de migração](#migração-do-schema-mysql),
-incluindo a checagem de transações órfãs antes da V4.
+aplicação. O Flyway aplica V1 a V9 na inicialização. A adoção da V9 usa um
+schema vazio. Use um schema separado para preservar bancos e volumes existentes.
+O [procedimento para bancos legados](#migração-do-schema-mysql) cobre até a V8.
 
 No PowerShell, inicie o serviço MySQL e aponte o Spring para o schema local:
 
@@ -403,8 +408,12 @@ Para avaliar a recuperação semântica separadamente, deixe o Ollama ativo em `
 
 ### Migração do schema MySQL
 
-Em um banco vazio, o Flyway aplica da V1 à V8 na inicialização e o Hibernate
-valida o schema. Em um banco legado, a V1 só pode ser marcada como baseline
+Em um banco vazio, o Flyway aplica da V1 à V9 na inicialização e o Hibernate
+valida o schema. A V9 exige um nome de exibição no cadastro e adiciona
+`users.display_name VARCHAR(80) NOT NULL` sem valor padrão. Para adotar a V9,
+provisione um schema vazio separado. A migração não preenche contas antigas.
+
+O procedimento legado abaixo vai até a V8. Em um banco legado, a V1 só pode ser marcada como baseline
 depois da conferência abaixo. O baseline automático fica desativado. A V2
 preenche `type` com `EXPENSE` e copia `created_at` para `occurred_at`, inclusive
 quando o valor histórico é nulo.
@@ -418,7 +427,7 @@ usam a data de ocorrência e as transações recentes são ordenadas pela criaç
 
 Para demonstrar os cenários em MySQL 8.4 descartável, execute
 `./gradlew mysqlMigrationTest` (`.\gradlew.bat mysqlMigrationTest` no Windows).
-O Testcontainers cria bancos isolados, aplica V1 a V8 no banco vazio, demonstra
+O Testcontainers cria bancos isolados, aplica V1 a V9 no banco vazio, demonstra
 o baseline seguido da migração de um legado com conta correspondente e verifica
 que uma transação órfã impede a V4 sem perder a linha. A suíte também cobre
 reinício, isolamento, concorrência, rollback e a fronteira da limpeza de propostas.
@@ -485,8 +494,9 @@ V4. Se houver órfãos, interrompa a migração até identificar e provisionar a
 contas reais com os UUIDs correspondentes. A V4 não altera as transações e
 restringe a exclusão de contas que possuem transações.
 
-Com o pré-requisito atendido, inicie a aplicação no mesmo destino para aplicar
-as migrações pendentes até a V8 e validar o schema com o Hibernate. Antes de
+Com o pré-requisito atendido, aponte a CLI Flyway para o mesmo destino e execute
+`flyway -locations=filesystem:src/main/resources/db/migration -target=8 migrate`.
+Antes de
 retomar as escritas, confira em `flyway_schema_history` as versões 2 a 8 com
 `type = SQL` e `success = 1`. Se você marcou a V1 como baseline, confira também
 a linha `1 / BASELINE / 1`. Compare as colunas

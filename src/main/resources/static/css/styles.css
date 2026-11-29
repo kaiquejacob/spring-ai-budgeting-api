@@ -126,6 +126,19 @@ textarea {
     background: var(--surface-hover);
 }
 
+.access-password-options {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.access-password-options button {
+    padding-inline: 8px;
+}
+
 .access-feedback {
     margin: 0 0 16px;
     color: var(--text-secondary);

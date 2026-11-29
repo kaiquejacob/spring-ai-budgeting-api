@@ -8,6 +8,9 @@ import dio.budgeting.application.assistant.ProcessTransactionAudioWithRetryUseCa
 import dio.budgeting.domain.Category;
 import dio.budgeting.domain.TransactionPeriodPreset;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -98,6 +101,49 @@ class AuthHttpTest {
         mvc.perform(post("/auth/register").session(csrf.session()).header(csrf.header(), csrf.token())
                         .contentType(MediaType.APPLICATION_JSON).content(credentials(email, PASSWORD)))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void registrationTrimsAndPersistsDisplayNameAndMeReturnsItAfterLogin() throws Exception {
+        var email = uniqueEmail();
+        var csrf = csrf(null);
+        var prefix = "Lúcia  da Conceição ";
+        var name = prefix + "á".repeat(80 - prefix.length());
+        mvc.perform(post("/auth/register").session(csrf.session()).header(csrf.header(), csrf.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationBody(email, "  " + name + "  ")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.displayName").value(name));
+        assertThat(jdbc.queryForObject("SELECT display_name FROM users WHERE email = ?", String.class, email))
+                .isEqualTo(name);
+
+        mvc.perform(get("/auth/me").session(login(email, csrf)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(email))
+                .andExpect(jsonPath("$.displayName").value(name));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"   ", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"})
+    void rejectsMissingBlankOrOversizedDisplayName(String name) throws Exception {
+        var email = uniqueEmail();
+        var csrf = csrf(null);
+        mvc.perform(post("/auth/register").session(csrf.session()).header(csrf.header(), csrf.token())
+                        .contentType(MediaType.APPLICATION_JSON).content(registrationBody(email, name)))
+                .andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE email = ?", Long.class, email)).isZero();
+    }
+
+    private static String registrationBody(String email, String name) {
+        if (name == null) {
+            return """
+                    {"email":"%s","password":"%s"}
+                    """.formatted(email, PASSWORD);
+        }
+        return """
+                {"email":"%s","password":"%s","displayName":"%s"}
+                """.formatted(email, PASSWORD, name);
     }
 
     @Test
@@ -293,7 +339,7 @@ class AuthHttpTest {
 
     private static String credentials(String email, String password) {
         return """
-                {"email":"%s","password":"%s"}
+                {"displayName":"Conta de teste","email":"%s","password":"%s"}
                 """.formatted(email, password);
     }
 
