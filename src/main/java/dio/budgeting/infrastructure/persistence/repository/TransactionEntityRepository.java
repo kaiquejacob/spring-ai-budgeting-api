@@ -1,6 +1,7 @@
 package dio.budgeting.infrastructure.persistence.repository;
 
 import dio.budgeting.domain.Category;
+import dio.budgeting.domain.TransactionType;
 import dio.budgeting.infrastructure.persistence.entity.TransactionEntity;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.CrudRepository;
@@ -33,4 +34,28 @@ public interface TransactionEntityRepository
     );
 
     List<TransactionEntity> findTop5ByUserIdOrderByCreatedAtDesc(UUID userId);
+
+    @Query("""
+        select t.type as type, t.category as category, sum(t.amount) as amountInCents
+        from TransactionEntity t
+        where t.userId = :userId
+          and t.occurredAt >= :fromInclusive
+          and t.occurredAt < :toExclusive
+        group by t.type, t.category
+        """)
+    List<DashboardCategoryTotal> dashboardTotals(
+            @Param("userId") UUID userId,
+            @Param("fromInclusive") Instant fromInclusive,
+            @Param("toExclusive") Instant toExclusive
+    );
+
+    List<TransactionEntity> findTop5ByUserIdAndOccurredAtGreaterThanEqualAndOccurredAtLessThanOrderByOccurredAtDescIdAsc(
+            UUID userId, Instant fromInclusive, Instant toExclusive
+    );
+
+    interface DashboardCategoryTotal {
+        TransactionType getType();
+        Category getCategory();
+        long getAmountInCents();
+    }
 }
