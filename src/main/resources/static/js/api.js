@@ -83,6 +83,15 @@ export function getConversations(page, signal) {
     return request(`/conversations?page=${page}`, null, { signal });
 }
 
+export function askEducation(question, signal) {
+    return request("/education/ask", null, {
+        method: "POST",
+        signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question })
+    });
+}
+
 export function getConversationMessages(id, page, signal) {
     return request(`/conversations/${encodeURIComponent(id)}/messages?page=${page}`, null, { signal });
 }
