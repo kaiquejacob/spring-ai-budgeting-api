@@ -53,7 +53,7 @@ class ProcessTransactionAudioUseCaseTest {
         var response = useCase.interpret("gastei 80 reais");
 
         assertEquals(TransactionIntent.CLARIFICATION_NEEDED, response.intent());
-        assertEquals("Informe uma categoria: Mercado, Farmácia ou Automóvel.",
+        assertEquals("Informe uma categoria: Mercado, Farmácia, Automóvel ou Outros.",
                 response.messageToUser());
     }
 

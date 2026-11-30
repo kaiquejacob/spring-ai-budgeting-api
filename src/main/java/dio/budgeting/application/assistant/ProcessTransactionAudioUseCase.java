@@ -157,6 +157,7 @@ public class ProcessTransactionAudioUseCase {
     }
 
     private static TransactionAiResponse normalizeNonActionable(TransactionAiResponse response) {
+        if (response.draft() != null) return response;
         return new TransactionAiResponse(
                 response.intent(),
                 null,

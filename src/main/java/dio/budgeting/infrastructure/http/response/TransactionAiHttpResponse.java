@@ -1,5 +1,6 @@
 package dio.budgeting.infrastructure.http.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import dio.budgeting.application.assistant.AiIntentResult;
 import dio.budgeting.application.ai.TransactionAiResponse;
 import dio.budgeting.application.transaction.TransactionOutput;
@@ -19,7 +20,8 @@ public record TransactionAiHttpResponse(
         String category,
         String period,
         Double totalAmount,
-        List<TransactionResponse> recentTransactions
+        List<TransactionResponse> recentTransactions,
+        @JsonInclude(JsonInclude.Include.NON_NULL) TransactionDraftResponse transactionDraft
 ) {
 
     public static TransactionAiHttpResponse from(AiIntentResult result) {
@@ -77,6 +79,7 @@ public record TransactionAiHttpResponse(
                 null,
                 null,
                 null,
+                null,
                 null
         );
     }
@@ -92,6 +95,7 @@ public record TransactionAiHttpResponse(
                 null,
                 null,
                 TransactionResponse.from(output),
+                null,
                 null,
                 null,
                 null,
@@ -112,6 +116,7 @@ public record TransactionAiHttpResponse(
                 null,
                 null,
                 outputs.stream().map(TransactionResponse::from).toList(),
+                null,
                 null,
                 null,
                 null,
@@ -136,6 +141,7 @@ public record TransactionAiHttpResponse(
                 category.name(),
                 period.name(),
                 totalInCents / 100.0,
+                null,
                 null
         );
     }
@@ -155,13 +161,20 @@ public record TransactionAiHttpResponse(
                 null,
                 null,
                 null,
-                outputs.stream().map(TransactionResponse::from).toList()
+                outputs.stream().map(TransactionResponse::from).toList(),
+                null
         );
     }
 
     public static TransactionAiHttpResponse clarification(
             TransactionAiResponse response,
             UUID sessionId
+    ) {
+        return clarification(response, sessionId, null);
+    }
+
+    public static TransactionAiHttpResponse clarification(
+            TransactionAiResponse response, UUID sessionId, TransactionDraftResponse draft
     ) {
         return new TransactionAiHttpResponse(
                 response.intent().name(),
@@ -174,7 +187,8 @@ public record TransactionAiHttpResponse(
                 null,
                 null,
                 null,
-                null
+                null,
+                draft
         );
     }
 }

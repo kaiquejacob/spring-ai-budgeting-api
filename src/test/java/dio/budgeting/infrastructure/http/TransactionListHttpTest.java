@@ -118,7 +118,7 @@ class TransactionListHttpTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"period, TODAY", "period, ''", "type, DELETE", "type, ''", "category, OTHER",
+    @CsvSource({"period, TODAY", "period, ''", "type, DELETE", "type, ''", "category, UNKNOWN",
             "category, ''", "page, -1", "page, a", "page, ''", "size, 0", "size, 101", "size, 1.5", "size, ''"})
     void invalidQueryParametersReturnBadRequest(String parameter, String value) throws Exception {
         mvc.perform(get(PATH).with(authenticated(ALICE.toString())).param(parameter, value))

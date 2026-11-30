@@ -11,6 +11,9 @@ import dio.budgeting.application.proposal.ConfirmPendingTransactionUseCase;
 import dio.budgeting.application.proposal.ExpiredProposalCleanup;
 import dio.budgeting.application.proposal.PendingTransactionException;
 import dio.budgeting.application.proposal.RegisterPendingProposalUseCase;
+import dio.budgeting.application.proposal.DraftFields;
+import dio.budgeting.application.proposal.TransactionDraftService;
+import dio.budgeting.application.proposal.TransactionDraftStore.Origin;
 import dio.budgeting.application.transaction.ListTransactionsUseCase;
 import dio.budgeting.domain.Category;
 import dio.budgeting.domain.TransactionRepository;
@@ -49,6 +52,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -77,6 +81,7 @@ class MySqlMigrationTest {
     private static final String V7 = "V7__create_conversation_exchanges.sql";
     private static final String V8 = "V8__index_pending_transactions_expires_at.sql";
     private static final String V9 = "V9__add_user_display_name.sql";
+    private static final String V10 = "V10__add_transaction_drafts_and_other_category.sql";
     private static final Instant CHAT_TIME = Instant.parse("2026-11-27T15:00:00.123456Z");
     private static final String USER_FK = "fk_transaction_entity_user";
     private static final String LEGACY_USER_ID = "00000000000000000000000000000010";
@@ -454,6 +459,102 @@ class MySqlMigrationTest {
     }
 
     @Test
+    void upgradesV9AndKeepsExistingCategoriesAndSessionOrdinals() {
+        var source = dataSource(mysql);
+        Flyway.configure().dataSource(source).target("9").load().migrate();
+        var jdbc = new JdbcTemplate(source);
+        jdbc.update(INSERT_USER, LEGACY_USER_ID, "v9-owner@example.invalid");
+        var row = "%032x".formatted(1);
+        jdbc.update(INSERT_TRANSACTION, row, LEGACY_USER_ID);
+        jdbc.update("UPDATE transaction_entity SET category = 'PHARMA' WHERE id = UNHEX(?)", row);
+        jdbc.update("""
+                INSERT INTO pending_transactions (token, user_id, expires_at, description, amount_in_cents, category, type)
+                VALUES (UNHEX(?), UNHEX(?), '2026-11-28', 'Legado', 2500, 'AUTO', 'EXPENSE')
+                """, row, LEGACY_USER_ID);
+        jdbc.update("""
+                INSERT INTO conversation_sessions (id, user_id, expires_at, last_category, pending_category)
+                VALUES (UNHEX(?), UNHEX(?), '2026-11-28', 0, 'GROCERIES')
+                """, row, LEGACY_USER_ID);
+
+        try (var context = startApplication(mysql)) {
+            assertThat(context.getBean(EntityManagerFactory.class).isOpen()).isTrue();
+            assertThat(jdbc.queryForObject("SELECT category FROM transaction_entity", String.class)).isEqualTo("PHARMA");
+            assertThat(jdbc.queryForObject("SELECT category FROM pending_transactions", String.class)).isEqualTo("AUTO");
+            assertThat(jdbc.queryForObject("SELECT pending_category FROM conversation_sessions", String.class)).isEqualTo("GROCERIES");
+            assertThat(jdbc.queryForObject("SELECT last_category FROM conversation_sessions", Integer.class)).isZero();
+            assertThat(Category.values()).containsExactly(Category.GROCERIES, Category.PHARMA, Category.AUTO, Category.OTHER);
+            assertThat(jdbc.update("UPDATE transaction_entity SET category = 'OTHER'")).isEqualTo(1);
+            assertThat(jdbc.update("UPDATE pending_transactions SET category = 'OTHER'")).isEqualTo(1);
+            assertThat(jdbc.update("UPDATE conversation_sessions SET pending_category = 'OTHER', last_category = 3")).isEqualTo(1);
+            assertThatThrownBy(() -> jdbc.update("UPDATE conversation_sessions SET last_category = 4"))
+                    .rootCause().isInstanceOfSatisfying(SQLException.class, failure -> {
+                        assertThat(failure.getErrorCode()).isEqualTo(3819);
+                        assertThat(failure.getMessage()).contains("conversation_sessions_chk_1");
+                    });
+        }
+    }
+
+    @Test
+    void draftConfirmationIsIsolatedExpiringAtomicAndSingleUse() throws Exception {
+        var jdbc = new JdbcTemplate(dataSource(mysql));
+        try (var context = startApplication(mysql)) {
+            jdbc.update(INSERT_USER, LEGACY_USER_ID, "draft-owner@example.invalid");
+            var otherId = "00000000000000000000000000000011";
+            var other = UUID.fromString("00000000-0000-0000-0000-000000000011");
+            jdbc.update(INSERT_USER, otherId, "draft-other@example.invalid");
+            var drafts = context.getBean(TransactionDraftService.class);
+            var partial = new DraftFields("Compra de roupa", 20000L, null, TransactionType.EXPENSE, null);
+            var reviewed = new DraftFields("Compra revisada", 19500L, LocalDate.of(2026, 11, 20),
+                    TransactionType.EXPENSE, Category.OTHER);
+            var expired = drafts.create(OWNER, Origin.AUDIO, partial).token();
+            jdbc.update("UPDATE transaction_drafts SET expires_at = '2000-01-01' WHERE token = UNHEX(?)",
+                    expired.toString().replace("-", ""));
+            var token = drafts.create(OWNER, Origin.AUDIO, partial).token();
+            assertThatThrownBy(() -> drafts.confirm(expired, OWNER, reviewed)).isInstanceOf(PendingTransactionException.class);
+            assertThatThrownBy(() -> drafts.confirm(token, other, reviewed)).isInstanceOf(PendingTransactionException.class);
+            assertThat(drafts.deleteExpired()).isEqualTo(1);
+            assertThat(transactionCount(jdbc)).isZero();
+
+            jdbc.execute("ALTER TABLE transaction_entity ADD CONSTRAINT fixture_draft_failure CHECK (amount <> 19500)");
+            assertThatThrownBy(() -> drafts.confirm(token, OWNER, reviewed)).hasStackTraceContaining("fixture_draft_failure");
+            assertThat(transactionCount(jdbc)).isZero();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM transaction_drafts", Long.class)).isEqualTo(1L);
+            jdbc.execute("ALTER TABLE transaction_entity DROP CHECK fixture_draft_failure");
+
+            var ready = new CountDownLatch(2);
+            var start = new CountDownLatch(1);
+            try (var workers = Executors.newFixedThreadPool(2)) {
+                var first = workers.submit(() -> attemptDraftConfirmation(drafts, token, reviewed, ready, start));
+                var second = workers.submit(() -> attemptDraftConfirmation(drafts, token, reviewed, ready, start));
+                try {
+                    assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+                } finally {
+                    start.countDown();
+                }
+                assertThat(List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS)))
+                        .containsExactlyInAnyOrder(true, false);
+            }
+            assertThat(transactionCount(jdbc)).isEqualTo(1L);
+            assertThat(jdbc.queryForObject("SELECT amount FROM transaction_entity", Long.class)).isEqualTo(19500L);
+            assertThat(jdbc.queryForObject("SELECT category FROM transaction_entity", String.class)).isEqualTo("OTHER");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM transaction_drafts", Long.class)).isZero();
+            assertThatThrownBy(() -> drafts.confirm(token, OWNER, reviewed)).isInstanceOf(PendingTransactionException.class);
+        }
+    }
+
+    private static boolean attemptDraftConfirmation(TransactionDraftService drafts, UUID token, DraftFields reviewed,
+                                                    CountDownLatch ready, CountDownLatch start) throws InterruptedException {
+        ready.countDown();
+        if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Timed out waiting for draft confirmation");
+        try {
+            drafts.confirm(token, OWNER, reviewed);
+            return true;
+        } catch (PendingTransactionException exception) {
+            return false;
+        }
+    }
+
+    @Test
     void migratesAnEmptyDatabaseAndValidatesWithHibernate() {
         var jdbc = new JdbcTemplate(dataSource(mysql));
         assertThat(jdbc.queryForList("SHOW TABLES")).isEmpty();
@@ -471,7 +572,8 @@ class MySqlMigrationTest {
                     List.of("6", "SQL", V6, true),
                     List.of("7", "SQL", V7, true),
                     List.of("8", "SQL", V8, true),
-                    List.of("9", "SQL", V9, true));
+                    List.of("9", "SQL", V9, true),
+                    List.of("10", "SQL", V10, true));
             assertThat(jdbc.queryForList("""
                     SELECT column_name FROM information_schema.statistics
                     WHERE table_schema = DATABASE() AND table_name = 'pending_transactions'
@@ -666,7 +768,7 @@ class MySqlMigrationTest {
                         "--spring.flyway.url=" + container.getJdbcUrl(),
                         "--spring.flyway.user=" + container.getUsername(),
                         "--spring.flyway.password=" + container.getPassword(),
-                        "--spring.flyway.target=" + (legacy ? "8" : "9"),
+                        "--spring.flyway.target=" + (legacy ? "8" : "10"),
                         "--spring.jpa.hibernate.ddl-auto=" + (legacy ? "none" : "validate"),
                         "--spring.docker.compose.enabled=false",
                         "--budgeting.proposal.cleanup.enabled=false");

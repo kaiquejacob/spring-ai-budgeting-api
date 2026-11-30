@@ -84,12 +84,12 @@ public class ProcessReceiptImageUseCase {
                                                     - Use apenas dados visíveis no recibo.
                                                     - amountInCents deve ser o valor total em centavos.
                                                     - Use apenas %s.
-                                                    - Para CREATE_TRANSACTION, inclua type (INCOME ou EXPENSE) e occurredOn
-                                                      (data civil no formato yyyy-MM-dd) quando houver evidência para cada campo.
+                                                    - Inclua occurredOn (data civil no formato yyyy-MM-dd) quando constar no recibo.
+                                                    - Omita type. Os papéis de pagador e recebedor no documento não identificam o usuário.
                                                     - Use %s como data local de referência para resolver datas relativas.
-                                                    - Omita type ou occurredOn quando a informação correspondente não estiver presente.
-                                                    - Se não conseguir extrair valor ou categoria, use:
-                                                      {"intent": "CLARIFICATION_NEEDED", "messageToUser": "Não foi possível identificar a transação."}
+                                                    - Omita os campos sem evidência. Se nenhuma categoria se aplicar, omita category.
+                                                    - Preserve os campos extraídos mesmo quando algum estiver em aberto.
+                                                    - Use CLARIFICATION_NEEDED se não houver dados aproveitáveis.
                                                     - Não invente dados.
                                                     """.formatted(Category.allowedNamesInPortuguese(), reference.toLocalDate())
                                             ),
@@ -143,7 +143,7 @@ public class ProcessReceiptImageUseCase {
             if (transaction == null || transaction.intent() == null) {
                 return clarification("Não foi possível identificar a transação no recibo.");
             }
-            return transaction.toResponse(reference, objectMapper);
+            return transaction.toReceiptResponse(reference);
         } catch (Exception exception) {
             log.warn("Falha ao interpretar resposta do Gemini", exception);
 

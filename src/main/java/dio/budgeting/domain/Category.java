@@ -6,7 +6,8 @@ import java.util.List;
 public enum Category {
     GROCERIES("Mercado"),
     PHARMA("Farmácia"),
-    AUTO("Automóvel");
+    AUTO("Automóvel"),
+    OTHER("Outros");
 
     private final String label;
 
