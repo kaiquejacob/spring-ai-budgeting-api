@@ -71,12 +71,13 @@ export function element(tag, className, text) {
 
 export function updateControls() {
     const attachmentBlocked = state.busy || state.recording !== null ||
-        state.pendingProposal !== null || state.selectedAttachment !== null;
+        state.pendingProposal !== null || state.pendingDraft !== null ||
+        state.selectedAttachment !== null;
     dom.input.disabled = state.busy;
     dom.sendButton.disabled =
         state.busy || state.recording !== null ||
         (!dom.input.value.trim() && state.selectedAttachment === null);
-    dom.newConversationButton.disabled = state.busy;
+    dom.newConversationButton.disabled = false;
 
     dom.suggestions.forEach((button) => {
         button.disabled = state.busy;
@@ -92,6 +93,10 @@ export function updateControls() {
     if (state.pendingProposal) {
         state.pendingProposal.button.disabled =
             state.busy || state.pendingProposal.state !== "pending";
+    }
+    if (state.pendingDraft) {
+        state.pendingDraft.button.disabled =
+            state.busy || state.pendingDraft.state !== "pending";
     }
 
     dom.sendButton.setAttribute(

@@ -998,6 +998,72 @@ textarea {
     width: 100%;
 }
 
+.draft-card {
+    border-color: var(--border-hover);
+}
+
+.draft-card h3 {
+    margin-bottom: 4px;
+}
+
+.draft-amount-hint {
+    margin: 0 0 14px;
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.draft-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.draft-field {
+    display: grid;
+    align-content: start;
+    gap: 5px;
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.draft-field:first-child {
+    grid-column: 1 / -1;
+}
+
+.draft-field input,
+.draft-field select {
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    padding: 9px 10px;
+    border: 1px solid var(--border-input);
+    border-radius: var(--radius-small);
+    background: var(--input);
+    color: var(--text);
+    font: inherit;
+    font-size: 16px;
+}
+
+.draft-field input[type="date"] {
+    color-scheme: dark;
+}
+
+.draft-feedback {
+    margin: 12px 0 0;
+    color: var(--error-text);
+    font-size: 12px;
+}
+
+.draft-help {
+    margin: 16px 0 12px;
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.draft-form > .button {
+    width: 100%;
+}
+
 .transaction-card.is-confirmed {
     border-color: var(--success-border);
 }
@@ -1180,6 +1246,15 @@ a.education-source-title {
 }
 
 @media (max-width: 620px) {
+    .draft-fields {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+    }
+
+    .draft-field:first-child {
+        grid-column: auto;
+    }
+
     .app-shell {
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: auto minmax(0, 1fr);

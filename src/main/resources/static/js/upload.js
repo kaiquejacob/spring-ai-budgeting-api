@@ -55,7 +55,10 @@ export function validateFile(file, kind) {
 }
 
 export function triggerUpload(button) {
-    if (state.busy || state.recording || state.pendingProposal || state.selectedAttachment) {
+    if (
+        state.busy || state.recording || state.pendingProposal ||
+        state.pendingDraft || state.selectedAttachment
+    ) {
         return;
     }
 
@@ -68,7 +71,10 @@ export function handleFileSelection(kind, fileInput) {
 
     fileInput.value = "";
 
-    if (!file || state.busy || state.recording || state.pendingProposal || state.selectedAttachment) {
+    if (
+        !file || state.busy || state.recording || state.pendingProposal ||
+        state.pendingDraft || state.selectedAttachment
+    ) {
         return;
     }
 

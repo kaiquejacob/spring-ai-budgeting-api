@@ -1,6 +1,11 @@
 import { dom, updateControls } from "./dom.js";
 import { initializeAuth } from "./auth.js";
-import { confirmProposal, resetConversation, submitMessage } from "./chat.js";
+import {
+    confirmDraft,
+    confirmProposal,
+    resetConversation,
+    submitMessage
+} from "./chat.js";
 import { state } from "./state.js";
 import {
     handleFileSelection,
@@ -67,6 +72,14 @@ dom.messages.addEventListener("click", (event) => {
 
     if (button && proposal?.card.contains(button)) {
         confirmProposal(proposal);
+    }
+});
+
+dom.messages.addEventListener("submit", (event) => {
+    const entry = state.pendingDraft;
+    if (entry?.form === event.target) {
+        event.preventDefault();
+        confirmDraft(entry);
     }
 });
 

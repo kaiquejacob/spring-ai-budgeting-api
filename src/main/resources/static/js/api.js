@@ -233,3 +233,27 @@ export async function confirmTransaction(token, sessionId, signal) {
 
     return data;
 }
+
+export async function confirmDraftTransaction(token, fields, sessionId, signal) {
+    const data = await request(
+        `/transactions/drafts/${encodeURIComponent(token)}/confirm`,
+        sessionId,
+        {
+            method: "POST",
+            signal,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(fields)
+        }
+    );
+
+    if (
+        data.intent !== "CREATE_TRANSACTION" ||
+        !data.createdTransaction
+    ) {
+        throw new Error(
+            "Não foi possível verificar o resultado da confirmação."
+        );
+    }
+
+    return data;
+}
