@@ -10,6 +10,7 @@ import {
 } from "./upload.js";
 import { updateWorkspaceState } from "./render.js";
 import { initializeHistory } from "./history.js";
+import { initializeRecording } from "./recording.js";
 
 dom.form.addEventListener("submit", submitMessage);
 
@@ -75,4 +76,5 @@ updateWorkspaceState();
 updateAttachmentPreview();
 updateControls();
 initializeHistory();
+initializeRecording();
 initializeAuth();

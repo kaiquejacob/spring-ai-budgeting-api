@@ -2,6 +2,7 @@ import { getAccount, invalidateCsrf, login, logout, registerAccount } from "./ap
 import { dom, errorMessage, showError } from "./dom.js";
 import { clearConversation } from "./render.js";
 import { state } from "./state.js";
+import { cancelRecording } from "./recording.js";
 import { clearHistory, refreshRecent } from "./history.js";
 
 const app = document.querySelector("#assistant-app");
@@ -179,6 +180,7 @@ export function initializeAuth() {
         const signal = state.accountSession?.signal;
         if (!signal || logoutButton.disabled) return;
         logoutButton.disabled = true;
+        cancelRecording();
         try {
             await logout(signal);
             if (!signal.aborted) endSession("Você saiu da sua conta.");

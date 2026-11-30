@@ -3,6 +3,7 @@ export const state = {
     sessionId: null,
     busy: false,
     pendingProposal: null,
+    recording: null,
     selectedAttachment: null
 };
 

@@ -29,6 +29,7 @@ import static dio.budgeting.infrastructure.http.AuthenticatedTestSession.authent
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
@@ -122,6 +123,23 @@ class AudioFallbackHttpTest {
                             .jsonPath("$.confirmationToken").doesNotExist());
             assertThat(proposals.count()).isZero();
         }
+    }
+
+    @Test
+    void forwardsWebmToTheTranscriberAsMultipart() throws Exception {
+        stub.server().expect(requestTo(AUDIO))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.MULTIPART_FORM_DATA))
+                .andExpect(content().string(containsString("name=\"file\"; filename=\"gravacao.webm\"")))
+                .andExpect(content().string(containsString("webm-fixture")))
+                .andRespond(withSuccess("{\"text\":\"" + TRANSCRIPT + "\"}", MediaType.APPLICATION_JSON));
+        expectGroqClarification();
+
+        mvc.perform(multipart("/transactions/ai")
+                        .file(new MockMultipartFile("file", "gravacao.webm", "audio/webm;codecs=opus",
+                                "webm-fixture".getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+                        .with(authenticated(USER)))
+                .andExpect(status().isOk());
+        stub.server().verify();
     }
 
     @Test

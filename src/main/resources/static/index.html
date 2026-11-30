@@ -170,7 +170,7 @@
                         <input
                                 id="audio-input"
                                 type="file"
-                                accept=".mp3,.m4a,.wav"
+                                accept=".mp3,.m4a,.wav,.webm"
                                 hidden
                         >
 
@@ -186,6 +186,13 @@
                                     aria-label="Mensagem para o assistente"
                             ></textarea>
 
+                            <div id="recording-controls" class="recording-controls" hidden>
+                                <span id="recording-status" role="status"></span>
+                                <span id="recording-time" aria-label="Tempo decorrido" hidden></span>
+                                <button id="stop-recording" class="recording-button" type="button">Parar</button>
+                                <button id="cancel-recording" class="recording-button" type="button">Cancelar</button>
+                            </div>
+                            <audio id="recording-preview" controls preload="metadata" aria-label="Ouvir gravação" hidden></audio>
                             <div id="attachment-preview" class="attachment-preview" hidden>
                                 <span class="attachment-indicator" aria-hidden="true"></span>
                                 <span id="attachment-name" class="attachment-name"></span>
@@ -219,8 +226,21 @@
                                             class="icon-button"
                                             type="button"
                                             data-upload-trigger="audio"
-                                            aria-label="Anexar áudio (mp3/m4a/wav, até 9 MB)"
-                                            title="Anexar áudio (mp3/m4a/wav, até 9 MB)"
+                                            aria-label="Anexar áudio (MP3, M4A, WAV ou WebM, até 9 MB)"
+                                            title="Anexar áudio (MP3, M4A, WAV ou WebM, até 9 MB)"
+                                    >
+                                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                                            <path d="M9 18V5l11-2v13"/>
+                                            <ellipse cx="6" cy="18" rx="3" ry="2"/>
+                                            <ellipse cx="17" cy="16" rx="3" ry="2"/>
+                                        </svg>
+                                    </button>
+                                    <button
+                                            id="record-audio"
+                                            class="icon-button"
+                                            type="button"
+                                            aria-label="Gravar áudio"
+                                            title="Gravar áudio"
                                     >
                                         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
                                             <rect x="9" y="2" width="6" height="12" rx="3"/>

@@ -8,6 +8,7 @@ import {
 import { resetConversationState, sessionChanged, state } from "./state.js";
 import { transitionWorkspace } from "./motion.js";
 import { updateAttachmentPreview } from "./upload.js";
+import { cancelRecording } from "./recording.js";
 
 const currency = new Intl.NumberFormat("pt-BR", {
     style: "currency",
@@ -55,6 +56,7 @@ export function updateWorkspaceState() {
 let activeLoading = null;
 
 export function clearConversation() {
+    cancelRecording();
     resetConversationState();
     state.busy = false;
     activeLoading = null;

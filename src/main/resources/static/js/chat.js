@@ -121,7 +121,7 @@ export async function submitMessage(event) {
     const message = dom.input.value.trim();
     const signal = state.accountSession?.signal;
 
-    if (!signal || state.busy || (!message && state.selectedAttachment === null)) {
+    if (!signal || state.busy || state.recording || (!message && state.selectedAttachment === null)) {
         return;
     }
 

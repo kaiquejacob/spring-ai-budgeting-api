@@ -648,6 +648,36 @@ textarea {
     color: var(--primary-disabled-text);
 }
 
+.recording-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    margin-bottom: 8px;
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+#recording-time {
+    font-family: var(--font-mono);
+}
+
+.recording-button {
+    min-height: 32px;
+    padding: 0 10px;
+    background: var(--surface-hover);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text);
+}
+
+#recording-preview {
+    width: 100%;
+    max-width: 320px;
+    margin-bottom: 8px;
+    color-scheme: dark;
+}
+
 .attachment-preview {
     display: flex;
     align-items: center;
