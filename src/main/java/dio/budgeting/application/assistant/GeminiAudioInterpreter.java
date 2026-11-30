@@ -4,6 +4,7 @@ import dio.budgeting.application.ai.GeminiContentClient;
 import dio.budgeting.application.ai.TransactionAiResponse;
 import dio.budgeting.domain.Category;
 import org.springframework.ai.chat.prompt.PromptTemplate;
+import org.springframework.ai.converter.MarkdownCodeBlockCleaner;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
@@ -18,6 +19,8 @@ import java.util.Map;
 
 @Service
 public class GeminiAudioInterpreter {
+
+    private static final MarkdownCodeBlockCleaner MARKDOWN = new MarkdownCodeBlockCleaner();
 
     private final GeminiContentClient gemini;
     private final ObjectMapper mapper;
@@ -44,11 +47,11 @@ public class GeminiAudioInterpreter {
         try {
             var text = mapper.readTree(response).path("candidates").path(0)
                     .path("content").path("parts").path(0).path("text").asString(null);
-            AiTransactionExtraction extraction = text == null ? null : extractionReader.readValue(text);
+            AiTransactionExtraction extraction = text == null ? null : extractionReader.readValue(MARKDOWN.clean(text));
             return ProcessTransactionAudioUseCase.validate(
                     extraction == null ? null : extraction.toResponse(reference, mapper));
         } catch (JacksonException | IllegalArgumentException exception) {
-            return ProcessTransactionAudioUseCase.clarification("Não foi possível interpretar a resposta do Gemini.");
+            return ProcessTransactionAudioUseCase.clarification("Não consegui interpretar as informações do áudio.");
         }
     }
 }

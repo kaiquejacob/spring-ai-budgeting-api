@@ -36,7 +36,7 @@ export const categoryNames = {
 const periodNames = {
     TODAY: "Hoje",
     YESTERDAY: "Ontem",
-    THIS_WEEK: "Esta semana",
+    THIS_WEEK: "esta semana",
     LAST_WEEK: "Semana passada",
     CURRENT_MONTH: "Mês atual",
     LAST_MONTH: "Mês passado",
@@ -446,12 +446,16 @@ export function renderFileResponse(data, origin) {
                 "O servidor não retornou uma proposta válida para confirmar."
             );
 
-        default:
-            addMessage(
-                "Assistente",
-                typeof data.message === "string" && data.message.trim()
-                    ? data.message
-                    : "Não foi possível interpretar a solicitação."
-            );
+        default: {
+            let message = typeof data.message === "string" && data.message.trim()
+                ? data.message
+                : "Não foi possível interpretar a solicitação.";
+            if (origin === "Áudio") {
+                message = "Não consegui concluir a solicitação com esse áudio. " +
+                    "Use Gravar áudio ou Anexar áudio e envie um novo arquivo. " +
+                    "Se for um lançamento, diga se foi receita ou despesa, o valor e a descrição.";
+            }
+            addMessage("Assistente", message);
+        }
     }
 }

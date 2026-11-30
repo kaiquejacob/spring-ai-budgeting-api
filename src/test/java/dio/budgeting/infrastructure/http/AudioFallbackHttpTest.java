@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -140,6 +141,54 @@ class AudioFallbackHttpTest {
                         .with(authenticated(USER)))
                 .andExpect(status().isOk());
         stub.server().verify();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "Hoje gastei duzentos reais no supermercado com compras da semana,EXPENSE",
+            "Hoje recebi duzentos reais de reembolso pelas compras no supermercado,INCOME"
+    })
+    void interpretsExplicitTypeAndTodayWhenFallbackWrapsJsonInMarkdown(String transcript, String type) throws Exception {
+        stub.server().expect(requestTo(AUDIO))
+                .andRespond(withSuccess(JSON.writeValueAsString(Map.of("text", transcript)), MediaType.APPLICATION_JSON));
+        stub.server().expect(requestTo(CHAT)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        var extraction = """
+                ```json
+                {"intent":"CREATE_TRANSACTION","description":"Compras no supermercado","amountInCents":20000,
+                 "category":"GROCERIES","type":"%s","occurredOn":"2026-11-23"}
+                ```
+                """.formatted(type);
+        stub.server().expect(requestTo(GEMINI))
+                .andExpect(jsonPath("$.contents[0].parts[0].text", containsString(transcript)))
+                .andExpect(jsonPath("$.contents[0].parts[0].text", containsString("2026-11-23")))
+                .andRespond(withSuccess(JSON.writeValueAsString(Map.of("candidates", List.of(
+                        Map.of("content", Map.of("parts", List.of(Map.of("text", extraction))))))),
+                        MediaType.APPLICATION_JSON));
+
+        var result = mvc.perform(multipart("/transactions/ai")
+                        .file(new MockMultipartFile("file", "gravacao.webm", "audio/webm;codecs=opus", new byte[]{1}))
+                        .with(authenticated(USER)))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.intent").value("CREATE_TRANSACTION"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.proposedTransaction.type").value(type))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.proposedTransaction.category").value("GROCERIES"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.proposedTransaction.amount").value(200.0))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.proposedTransaction.occurredAt").value("2026-11-23T03:00:00Z"))
+                .andReturn().getResponse().getContentAsString();
+        stub.server().verify();
+        assertThat(transactions.count()).isZero();
+        String token = JsonPath.read(result, "$.confirmationToken");
+        mvc.perform(post("/transactions/{token}/confirm", token).with(authenticated(USER)))
+                .andExpect(status().isOk());
+        mvc.perform(post("/transactions/{token}/confirm", token).with(authenticated(USER)))
+                .andExpect(status().isNotFound());
+        assertThat(transactions.findAll()).singleElement().satisfies(transaction ->
+                assertThat(transaction.getAmount()).isEqualTo(20000L));
     }
 
     @Test

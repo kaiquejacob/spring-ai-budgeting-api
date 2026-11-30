@@ -41,6 +41,8 @@ import tools.jackson.databind.json.JsonMapper;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -336,6 +338,29 @@ class AiProposalDatesTest {
         assertThat(prompt.getValue().getUserMessage().getText())
                 .contains("Comprei no mercado")
                 .doesNotContain("Data local de referência", "occurredOn", "occurredAt");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CLARIFICATION_NEEDED", "CREATE_TRANSACTION"})
+    void computerMaintenanceReceiptCannotReturnPartialExtraction(String providerIntent) throws Exception {
+        var image = Files.readAllBytes(Path.of("docs", "examples", "recibo completo teste.png"));
+        geminiReply("""
+                {"intent":"%s","description":"Manutenção de computador","amountInCents":35000,
+                 "occurredOn":"2026-10-25","messageToUser":"Categoria indefinida."}
+                """.formatted(providerIntent), "2026-11-23");
+
+        mvc.perform(multipart("/transactions/ai/receipt")
+                        .file(new MockMultipartFile("file", "recibo.png", "image/png", image))
+                        .with(authenticated(USER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.intent").value("CLARIFICATION_NEEDED"))
+                .andExpect(jsonPath("$.message").value(providerIntent.equals("CREATE_TRANSACTION")
+                        ? "Categoria é obrigatória" : "Categoria indefinida."))
+                .andExpect(jsonPath("$.confirmationToken").doesNotExist())
+                .andExpect(jsonPath("$.proposedTransaction").doesNotExist());
+        gemini.server().verify();
+        assertThat(proposals.count()).isZero();
+        assertThat(transactions.count()).isZero();
     }
 
     private void geminiReply(String response, String referenceDate) {

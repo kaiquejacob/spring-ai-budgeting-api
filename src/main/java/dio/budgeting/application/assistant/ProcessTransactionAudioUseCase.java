@@ -82,11 +82,18 @@ public class ProcessTransactionAudioUseCase {
         return """
                             Data local de referência: %s.
                             Em CREATE_TRANSACTION, envie description e category como texto e amountInCents como inteiro JSON.
+                            Converta valores em reais para centavos, inclusive quando ditos por extenso:
+                            "duzentos reais" ou "200 reais" correspondem a 20000.
+                            Use GROCERIES para compras de supermercado, PHARMA para farmácia e AUTO para automóvel.
                             Somente para CREATE_TRANSACTION, inclua type (INCOME ou EXPENSE) e occurredOn
                             (data civil no formato yyyy-MM-dd) quando houver evidência para cada campo.
-                            Resolva datas relativas, como "ontem", a partir da data local de referência.
+                            "Gastei", "paguei" ou "comprei" indicam EXPENSE; "recebi" indicando entrada de dinheiro indica INCOME.
+                            Resolva "hoje" como a data local de referência e "ontem" como o dia anterior.
+                            Em "hoje ... compras da semana", a ocorrência é hoje. "Da semana" descreve as compras.
                             Omita cada campo cuja informação não estiver presente. Não invente tipo nem data.
                             Para as demais intenções, omita type e occurredOn e siga as regras de consulta.
+                            Escreva messageToUser em português brasileiro, em texto simples e sem códigos internos.
+                            Se faltar informação para lançar, oriente a gravar ou anexar outro áudio com os dados completos.
 
                             Transcrição:
                             %s
@@ -127,7 +134,7 @@ public class ProcessTransactionAudioUseCase {
                     null,
                     null,
                     null,
-                    "Não consegui entender a solicitação. Tente informar a despesa e o valor.",
+                    "Não consegui entender a solicitação. Informe se foi receita ou despesa e diga o valor.",
                     "Não há uma proposta válida para confirmar. Gere uma nova proposta.");
         }
 
@@ -163,7 +170,7 @@ public class ProcessTransactionAudioUseCase {
         }
 
         if (response.category() == null) {
-            return clarification("Informe uma categoria válida: " + Category.allowedNamesInPortuguese() + ".");
+            return clarification("Informe uma categoria: " + Category.labelsInPortuguese() + ".");
         }
 
         return response;

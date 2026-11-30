@@ -36,7 +36,7 @@ record AiTransactionExtraction(
         try {
             transactionType = type == null ? null : TransactionType.valueOf(type.asString(""));
         } catch (IllegalArgumentException exception) {
-            return clarification("Informe um tipo de transação válido: INCOME ou EXPENSE.");
+            return clarification("Informe se foi receita ou despesa.");
         }
 
         LocalDate date = null;
@@ -57,7 +57,7 @@ record AiTransactionExtraction(
         }
 
         if (amountInCents == null || !amountInCents.isIntegralNumber() || !amountInCents.canConvertToLong()) {
-            return clarification("Informe um valor inteiro em centavos.");
+            return clarification("Informe o valor da transação em reais.");
         }
         var amount = amountInCents.longValue();
         var transactionDescription = description != null && description.isString() ? description.stringValue() : null;
@@ -66,7 +66,7 @@ record AiTransactionExtraction(
             transactionCategory = category != null && category.isString()
                     ? Category.valueOf(category.stringValue()) : null;
         } catch (IllegalArgumentException exception) {
-            return clarification("Informe uma categoria válida: " + Category.allowedNamesInPortuguese() + ".");
+            return clarification("Informe uma categoria: " + Category.labelsInPortuguese() + ".");
         }
         try {
             Transaction.validateDetails(transactionDescription, amount, transactionCategory);
