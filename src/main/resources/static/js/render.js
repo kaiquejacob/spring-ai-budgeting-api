@@ -447,14 +447,10 @@ export function renderFileResponse(data, origin) {
             );
 
         default: {
-            let message = typeof data.message === "string" && data.message.trim()
-                ? data.message
+            const fallback = origin === "Áudio"
+                ? "Não consegui concluir a solicitação. Use Gravar áudio ou Anexar áudio para enviar outro áudio."
                 : "Não foi possível interpretar a solicitação.";
-            if (origin === "Áudio") {
-                message = "Não consegui concluir a solicitação com esse áudio. " +
-                    "Use Gravar áudio ou Anexar áudio e envie um novo arquivo. " +
-                    "Se for um lançamento, diga se foi receita ou despesa, o valor e a descrição.";
-            }
+            const message = typeof data.message === "string" && data.message.trim() ? data.message : fallback;
             addMessage("Assistente", message);
         }
     }

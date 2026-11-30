@@ -181,6 +181,64 @@ class AiProposalDatesTest {
     }
 
     @Test
+    void supermarketAudioUsesTheExplicitJsonContractAndCreatesAnExpenseProposal() throws Exception {
+        var phrase = "Hoje gastei duzentos reais no supermercado com compras da semana";
+        when(transcription.transcribe(any(Resource.class))).thenReturn(phrase);
+        when(groq.call(any(Prompt.class))).thenReturn(groqResponse("""
+                {"intent":"CREATE_TRANSACTION","description":"Compras da semana","amountInCents":20000,
+                 "category":"GROCERIES","type":"EXPENSE","occurredOn":"2026-11-23"}
+                """));
+
+        mvc.perform(multipart("/transactions/ai").file(audio()).with(authenticated(USER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.proposedTransaction.amount").value(200.0))
+                .andExpect(jsonPath("$.proposedTransaction.type").value("EXPENSE"))
+                .andExpect(jsonPath("$.proposedTransaction.category").value("GROCERIES"))
+                .andExpect(jsonPath("$.proposedTransaction.occurredAt").value("2026-11-23T03:00:00Z"));
+        assertThat(proposals.count()).isEqualTo(1);
+        assertThat(transactions.count()).isZero();
+        var prompt = ArgumentCaptor.forClass(Prompt.class);
+        verify(groq).call(prompt.capture());
+        assertThat(prompt.getValue().getUserMessage().getText())
+                .contains(phrase, "amountInCents como inteiro JSON")
+                .doesNotContain("Your response should be in JSON format.");
+    }
+
+    @Test
+    void shoppingAudioWithValidExpenseAndAmountReportsThatNoCategoryFits() throws Exception {
+        when(transcription.transcribe(any(Resource.class)))
+                .thenReturn("Fui ao shopping e comprei duzentos reais em roupa");
+        when(groq.call(any(Prompt.class))).thenReturn(groqResponse("""
+                {"intent":"CREATE_TRANSACTION","description":"Compra de roupa","amountInCents":20000,"type":"EXPENSE"}
+                """));
+
+        mvc.perform(multipart("/transactions/ai").file(audio()).with(authenticated(USER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.intent").value("CLARIFICATION_NEEDED"))
+                .andExpect(jsonPath("$.message").value("Ainda não há uma categoria para esta compra. As categorias disponíveis são Mercado, Farmácia ou Automóvel."))
+                .andExpect(jsonPath("$.confirmationToken").doesNotExist());
+        assertThat(proposals.count()).isZero();
+        assertThat(transactions.count()).isZero();
+    }
+
+    @Test
+    void audioClarificationKeepsItsMessageWhenUnusedFieldsContainObjects() throws Exception {
+        when(transcription.transcribe(any(Resource.class))).thenReturn("Quero registrar uma compra");
+        when(groq.call(any(Prompt.class))).thenReturn(groqResponse("""
+                {"intent":"CLARIFICATION_NEEDED","type":{},"category":{},"amountInCents":{},
+                 "messageToUser":"Informe o valor da transação em reais."}
+                """));
+
+        mvc.perform(multipart("/transactions/ai").file(audio()).with(authenticated(USER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.intent").value("CLARIFICATION_NEEDED"))
+                .andExpect(jsonPath("$.message").value("Informe o valor da transação em reais."))
+                .andExpect(jsonPath("$.confirmationToken").doesNotExist());
+        assertThat(proposals.count()).isZero();
+        assertThat(transactions.count()).isZero();
+    }
+
+    @Test
     void extractsExplicitReceiptDateAndPreservesItThroughConfirmation() throws Exception {
         clock.advanceSeconds(43_230);
         geminiReply("{" + CREATE_FIELDS + ",\"type\":\"EXPENSE\",\"occurredOn\":\"2026-11-20\"}", "2026-11-24");
@@ -226,10 +284,13 @@ class AiProposalDatesTest {
     void invalidGroqFieldsAskForClarificationWithoutToken(String invalidField) throws Exception {
         when(transcription.transcribe(any(Resource.class))).thenReturn("Compra");
         when(groq.call(any(Prompt.class))).thenReturn(groqResponse("{" + CREATE_FIELDS + "," + invalidField + "}"));
-        mvc.perform(multipart("/transactions/ai").file(audio()).with(authenticated(USER)))
+        var response = mvc.perform(multipart("/transactions/ai").file(audio()).with(authenticated(USER)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.intent").value("CLARIFICATION_NEEDED"))
                 .andExpect(jsonPath("$.confirmationToken").doesNotExist());
+        if (invalidField.startsWith("\"type\"")) {
+            response.andExpect(jsonPath("$.message").value("Informe se foi receita ou despesa."));
+        }
         assertThat(transactions.count()).isZero();
         assertThat(sessions.findAll()).singleElement()
                 .satisfies(session -> assertThat(session.getPendingConfirmationToken()).isNull());
@@ -238,11 +299,14 @@ class AiProposalDatesTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("invalidCreationOutputs")
     void invalidCreationOutputDoesNotCreateAProposal(String scenario, boolean receipt, String output) throws Exception {
-        mvc.perform(simulatedProposalRequest(receipt, output).with(authenticated(USER)))
+        var response = mvc.perform(simulatedProposalRequest(receipt, output).with(authenticated(USER)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.intent").value("CLARIFICATION_NEEDED"))
                 .andExpect(jsonPath("$.confirmationToken").doesNotExist())
                 .andExpect(jsonPath("$.proposedTransaction").doesNotExist());
+        if (scenario.equals("audio: text amount")) {
+            response.andExpect(jsonPath("$.message").value("Informe o valor da transação em reais."));
+        }
         gemini.server().verify();
         assertThat(proposals.count()).isZero();
         assertThat(transactions.count()).isZero();

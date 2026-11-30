@@ -49,7 +49,7 @@ public class GeminiAudioInterpreter {
                     .path("content").path("parts").path(0).path("text").asString(null);
             AiTransactionExtraction extraction = text == null ? null : extractionReader.readValue(MARKDOWN.clean(text));
             return ProcessTransactionAudioUseCase.validate(
-                    extraction == null ? null : extraction.toResponse(reference, mapper));
+                    extraction == null ? null : extraction.toAudioResponse(reference, mapper));
         } catch (JacksonException | IllegalArgumentException exception) {
             return ProcessTransactionAudioUseCase.clarification("Não consegui interpretar as informações do áudio.");
         }

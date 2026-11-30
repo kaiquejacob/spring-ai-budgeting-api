@@ -26,7 +26,19 @@ record AiTransactionExtraction(
         JsonNode occurredOn
 ) {
     TransactionAiResponse toResponse(ZonedDateTime reference, ObjectMapper mapper) {
+        return toResponse(reference, mapper, false);
+    }
+
+    TransactionAiResponse toAudioResponse(ZonedDateTime reference, ObjectMapper mapper) {
+        return toResponse(reference, mapper, true);
+    }
+
+    private TransactionAiResponse toResponse(ZonedDateTime reference, ObjectMapper mapper, boolean audio) {
         if (intent != TransactionIntent.CREATE_TRANSACTION) {
+            if (audio && intent != TransactionIntent.LIST_TRANSACTIONS
+                    && intent != TransactionIntent.SUM_TRANSACTIONS_BY_CATEGORY) {
+                return new TransactionAiResponse(intent, null, null, null, null, messageToUser, s);
+            }
             return new TransactionAiResponse(intent, mapper.treeToValue(description, String.class),
                     mapper.treeToValue(amountInCents, Long.class), mapper.treeToValue(category, Category.class),
                     period, messageToUser, s);
@@ -60,6 +72,10 @@ record AiTransactionExtraction(
             return clarification("Informe o valor da transação em reais.");
         }
         var amount = amountInCents.longValue();
+        if (audio && amount > 0 && (category == null || category.isNull())) {
+            return clarification("Ainda não há uma categoria para esta compra. As categorias disponíveis são "
+                    + Category.labelsInPortuguese() + ".");
+        }
         var transactionDescription = description != null && description.isString() ? description.stringValue() : null;
         Category transactionCategory;
         try {
