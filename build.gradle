@@ -85,3 +85,15 @@ tasks.register('educationSemanticEvaluation', Test) {
     testLogging.showStandardStreams = true
     outputs.upToDateWhen { false }
 }
+
+tasks.register('playwrightTestClasspath') {
+    group = 'verification'
+    description = 'Prepares the test runtime classpath for the Playwright browser suite.'
+    dependsOn testClasses
+
+    doLast {
+        def classpathFile = layout.buildDirectory.file('playwright/test-classpath.txt').get().asFile
+        classpathFile.parentFile.mkdirs()
+        classpathFile.text = sourceSets.test.runtimeClasspath.asPath
+    }
+}
