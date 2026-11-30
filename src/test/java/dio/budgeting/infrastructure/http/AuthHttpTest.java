@@ -81,6 +81,19 @@ class AuthHttpTest {
     }
 
     @Test
+    void allowsAnonymousHomeAndDashboardPreviewButProtectsAccountData() throws Exception {
+        mvc.perform(get("/"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/images/dashboard-preview.png"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_PNG));
+        mvc.perform(get("/dashboard/summary"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/auth/me"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void registrationNormalizesEmailAndStoresOnlyABcryptHash() throws Exception {
         var email = uniqueEmail();
         mvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON).content("{}"))
