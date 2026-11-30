@@ -81,7 +81,7 @@ class TransactionUploadValidationTest {
     @ParameterizedTest
     @EnumSource(Route.class)
     void rejectsWrongExtensionAndMimeBeforeCreatingAConversationOrCallingAProvider(Route route) throws Exception {
-        var wrongExtension = new MockMultipartFile("file", "attachment.webm", route.mime, new byte[]{1});
+        var wrongExtension = new MockMultipartFile("file", "attachment.ogg", route.mime, new byte[]{1});
         var wrongMime = new MockMultipartFile("file", route.filename, "application/pdf", new byte[]{1});
         for (var file : new MockMultipartFile[]{wrongExtension, wrongMime}) {
             mvc.perform(multipart(route.path).file(file).with(authenticated(USER)))
@@ -149,7 +149,7 @@ class TransactionUploadValidationTest {
     }
 
     private void stubProposal(Route route) {
-        if (route == Route.AUDIO) {
+        if (route != Route.RECEIPT) {
             when(audio.execute(any())).thenReturn(PROPOSAL);
         } else {
             when(receipt.execute(any(), eq(route.mime))).thenReturn(PROPOSAL);
@@ -207,6 +207,9 @@ class TransactionUploadValidationTest {
 
     enum Route {
         AUDIO("/transactions/ai", "audio.m4a", "audio/mp4"),
+        MP3("/transactions/ai", "audio.mp3", "audio/mpeg"),
+        WAV("/transactions/ai", "audio.wav", "audio/wav"),
+        WEBM("/transactions/ai", "audio.webm", "audio/webm;codecs=opus"),
         RECEIPT("/transactions/ai/receipt", "receipt.png", "image/png");
 
         final String path;

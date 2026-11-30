@@ -2,13 +2,17 @@ package dio.budgeting.infrastructure.http;
 
 import dio.budgeting.application.ai.TransactionAiResponse;
 import dio.budgeting.application.ai.TransactionIntent;
+import dio.budgeting.application.proposal.TransactionDraftService;
+import dio.budgeting.application.proposal.TransactionDraftStore.Origin;
 import dio.budgeting.domain.Category;
 import dio.budgeting.infrastructure.http.request.CategorySuggestionRequest;
+import dio.budgeting.infrastructure.http.request.ConfirmTransactionDraftRequest;
 import dio.budgeting.infrastructure.http.request.FinancialChatRequest;
 import dio.budgeting.infrastructure.http.request.TransactionRequest;
 import dio.budgeting.infrastructure.http.response.CategorySuggestionResponse;
 import dio.budgeting.infrastructure.http.response.FinancialChatResponse;
 import dio.budgeting.infrastructure.http.response.TransactionAiHttpResponse;
+import dio.budgeting.infrastructure.http.response.TransactionDraftResponse;
 import dio.budgeting.infrastructure.http.response.TransactionResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -56,6 +60,7 @@ public class TransactionController {
     private final SuggestCategoryUseCase suggestCategoryUseCase;
     private final dio.budgeting.application.assistant.ProcessReceiptImageUseCase processReceiptImageUseCase;
     private final dio.budgeting.application.ai.AiProviderComparisonService aiProviderComparisonService;
+    private final TransactionDraftService drafts;
 
     public TransactionController(
             PersistTransactionUseCase persistTransactionUseCase,
@@ -67,7 +72,8 @@ public class TransactionController {
             ConfirmPendingTransactionUseCase confirmPendingTransactionUseCase,
             SuggestCategoryUseCase suggestCategoryUseCase,
             dio.budgeting.application.assistant.ProcessReceiptImageUseCase processReceiptImageUseCase,
-            dio.budgeting.application.ai.AiProviderComparisonService aiProviderComparisonService
+            dio.budgeting.application.ai.AiProviderComparisonService aiProviderComparisonService,
+            TransactionDraftService drafts
     ) {
         this.persistTransactionUseCase = persistTransactionUseCase;
         this.listTransactionsByCategoryUseCase = listTransactionsByCategoryUseCase;
@@ -79,6 +85,7 @@ public class TransactionController {
         this.suggestCategoryUseCase = suggestCategoryUseCase;
         this.processReceiptImageUseCase = processReceiptImageUseCase;
         this.aiProviderComparisonService = aiProviderComparisonService;
+        this.drafts = drafts;
     }
 
     @PostMapping
@@ -136,12 +143,31 @@ public class TransactionController {
         var rawAiResponse = processTransactionAudioWithRetryUseCase.execute(
                 file.getResource()
         );
+        if (rawAiResponse.draft() != null) {
+            return draftResponse(userId, session.id(), rawAiResponse, Origin.AUDIO);
+        }
         var result = handleAiIntentUseCase.execute(
                 userId,
                 rawAiResponse,
                 session
         );
         return TransactionAiHttpResponse.from(result);
+    }
+
+    @PostMapping("/drafts/{token}/confirm")
+    @Operation(summary = "Confirmar um rascunho de transação com dados revisados")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Transação registrada"),
+            @ApiResponse(responseCode = "400", description = "Dados revisados inválidos",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "404", description = "Rascunho indisponível")
+    })
+    public TransactionAiHttpResponse confirmDraft(
+            @Parameter(hidden = true) @AuthenticationPrincipal(expression = "id") UUID userId,
+            @PathVariable UUID token,
+            @Valid @RequestBody ConfirmTransactionDraftRequest request
+    ) {
+        return TransactionAiHttpResponse.created(drafts.confirm(token, userId, request.toFields()), null);
     }
 
     @PostMapping("/{token}/confirm")
@@ -233,6 +259,9 @@ public class TransactionController {
                 file.getResource(),
                 file.getContentType()
         );
+        if (aiResponse.draft() != null) {
+            return draftResponse(userId, session.id(), aiResponse, Origin.RECEIPT);
+        }
 
         if (aiResponse.intent() != TransactionIntent.CREATE_TRANSACTION) {
             return TransactionAiHttpResponse.clarification(
@@ -247,6 +276,12 @@ public class TransactionController {
                 session
         );
         return TransactionAiHttpResponse.from(result);
+    }
+
+    private TransactionAiHttpResponse draftResponse(UUID userId, UUID sessionId, TransactionAiResponse response,
+                                                     Origin origin) {
+        var draft = drafts.create(userId, origin, response.draft());
+        return TransactionAiHttpResponse.clarification(response, sessionId, TransactionDraftResponse.from(draft));
     }
 
     @PostMapping("/ai/compare")

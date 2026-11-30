@@ -1,6 +1,5 @@
 package dio.budgeting.application.assistant;
 
-import dio.budgeting.domain.Category;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -54,7 +53,7 @@ class ProcessTransactionAudioUseCaseTest {
         var response = useCase.interpret("gastei 80 reais");
 
         assertEquals(TransactionIntent.CLARIFICATION_NEEDED, response.intent());
-        assertEquals("Informe uma categoria válida: " + Category.allowedNamesInPortuguese() + ".",
+        assertEquals("Informe uma categoria: Mercado, Farmácia, Automóvel ou Outros.",
                 response.messageToUser());
     }
 

@@ -160,7 +160,9 @@ class ProviderSchemaPayloadTest {
             var result = context.getBean(ProcessReceiptImageUseCase.class)
                     .execute(receiptImage(), "image/png");
             server.verify();
-            assertThat(result.intent()).isEqualTo(TransactionIntent.CREATE_TRANSACTION);
+            assertThat(result.intent()).isEqualTo(TransactionIntent.CLARIFICATION_NEEDED);
+            assertThat(result.draft().amountInCents()).isEqualTo(2590L);
+            assertThat(result.draft().type()).isNull();
         }
     }
 

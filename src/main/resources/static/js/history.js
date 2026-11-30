@@ -3,6 +3,7 @@ import { expireSession } from "./auth.js";
 import { dom, element } from "./dom.js";
 import { createMessage } from "./render.js";
 import { state } from "./state.js";
+import { cancelRecording } from "./recording.js";
 import { closeEducation, initializeEducation, openEducation } from "./education.js";
 import { closeDashboard, initializeDashboard, openDashboard } from "./dashboard.js";
 import { closeTransactions, initializeTransactions, openTransactions } from "./transactions.js";
@@ -104,6 +105,7 @@ function conversationButton({ conversationId, preview }) {
         selection = conversationId;
         resetPager(messages);
         setPanelOpen(false);
+        cancelRecording();
         dom.workspace.hidden = true;
         workspace.hidden = false;
         updateNavigation();
@@ -204,6 +206,7 @@ export function initializeHistory() {
             selection = null;
             resetPager(messages);
             workspace.hidden = true;
+            cancelRecording();
             dom.workspace.hidden = true;
             setPanelOpen(false);
             area.open();

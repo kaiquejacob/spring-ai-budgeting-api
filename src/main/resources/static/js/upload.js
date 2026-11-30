@@ -8,6 +8,16 @@ import {
 import { state } from "./state.js";
 
 export function updateAttachmentPreview() {
+    const preview = dom.recordingPreview;
+    if (preview.hasAttribute("src") && !state.selectedAttachment?.recorded) {
+        URL.revokeObjectURL(preview.src);
+        preview.removeAttribute("src");
+        preview.load();
+        preview.hidden = true;
+    }
+    dom.removeAttachmentButton.setAttribute("aria-label",
+        state.selectedAttachment?.recorded ? "Descartar gravação" : "Remover arquivo anexado");
+    dom.removeAttachmentButton.title = dom.removeAttachmentButton.getAttribute("aria-label");
     dom.attachmentPreview.hidden = state.selectedAttachment === null;
     dom.attachmentName.textContent =
         state.selectedAttachment?.file.name || "";
@@ -33,13 +43,22 @@ export function validateFile(file, kind) {
         if (!validExtension || !validMime) {
             throw new Error("Selecione uma imagem JPG ou PNG.");
         }
-    } else if (!/\.(mp3|m4a|wav)$/i.test(file.name)) {
-        throw new Error("Selecione um áudio MP3, M4A ou WAV.");
+    } else {
+        const extension = file.name.split(".").pop().toLowerCase();
+        const mime = file.type.split(";")[0].trim();
+        const invalidWebm = extension === "webm" && mime &&
+            !["audio/webm", "video/webm", "application/octet-stream"].includes(mime);
+        if (!/\.(mp3|m4a|wav|webm)$/i.test(file.name) || invalidWebm) {
+            throw new Error("Selecione um áudio MP3, M4A, WAV ou WebM.");
+        }
     }
 }
 
 export function triggerUpload(button) {
-    if (state.busy || state.pendingProposal) {
+    if (
+        state.busy || state.recording || state.pendingProposal ||
+        state.pendingDraft || state.selectedAttachment
+    ) {
         return;
     }
 
@@ -52,7 +71,10 @@ export function handleFileSelection(kind, fileInput) {
 
     fileInput.value = "";
 
-    if (!file || state.busy || state.pendingProposal || state.selectedAttachment) {
+    if (
+        !file || state.busy || state.recording || state.pendingProposal ||
+        state.pendingDraft || state.selectedAttachment
+    ) {
         return;
     }
 

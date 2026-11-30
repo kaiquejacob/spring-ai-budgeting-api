@@ -78,6 +78,7 @@ class TransactionConfirmationTest {
                 confirmPendingTransactionUseCase,
                 null,
                 null,
+                null,
                 null
         );
 

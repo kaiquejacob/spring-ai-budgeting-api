@@ -6,7 +6,13 @@ import {
     showError,
     updateControls
 } from "./dom.js";
-import { confirmTransaction, sendAudio, sendChatMessage, sendReceipt } from "./api.js";
+import {
+    confirmDraftTransaction,
+    confirmTransaction,
+    sendAudio,
+    sendChatMessage,
+    sendReceipt
+} from "./api.js";
 import {
     addMessage,
     clearConversation,
@@ -20,6 +26,7 @@ import { state } from "./state.js";
 import { expireSession } from "./auth.js";
 import { updateAttachmentPreview } from "./upload.js";
 import { refreshRecent, returnToAssistant } from "./history.js";
+import { parseAmountInCents } from "./draft.js";
 
 function beginOperation(message) {
     state.busy = true;
@@ -33,6 +40,13 @@ function finishOperation() {
     dom.status.textContent = "";
     updateControls();
     dom.input.focus();
+}
+
+function conversationSignal(accountSignal) {
+    return AbortSignal.any([
+        accountSignal,
+        state.conversationSession.signal
+    ]);
 }
 
 function stopForSessionChange(signal, error) {
@@ -61,7 +75,8 @@ function updateProposalBadge(entry, text) {
 }
 
 export async function confirmProposal(entry) {
-    const signal = state.accountSession?.signal;
+    const accountSignal = state.accountSession?.signal;
+    const signal = accountSignal ? conversationSignal(accountSignal) : null;
     if (
         !signal || state.busy ||
         state.pendingProposal !== entry ||
@@ -115,13 +130,118 @@ export async function confirmProposal(entry) {
     }
 }
 
+function draftFields(entry) {
+    const description = entry.description.value.trim();
+    if (!description) {
+        entry.description.setCustomValidity("Informe uma descrição.");
+        entry.description.reportValidity();
+        return null;
+    }
+
+    const amountInCents = parseAmountInCents(entry.amount.value);
+    if (amountInCents === null) {
+        entry.amount.setCustomValidity(
+            "Informe um valor positivo com no máximo duas casas decimais."
+        );
+        entry.amount.reportValidity();
+        return null;
+    }
+
+    return {
+        description,
+        amountInCents,
+        type: entry.type.value,
+        category: entry.category.value,
+        occurredOn: entry.occurredOn.value
+    };
+}
+
+function setDraftFeedback(entry, message) {
+    entry.feedback.textContent = message;
+    entry.feedback.hidden = !message;
+}
+
+export async function confirmDraft(entry) {
+    const accountSignal = state.accountSession?.signal;
+    const signal = accountSignal ? conversationSignal(accountSignal) : null;
+    if (
+        !signal || signal.aborted || state.busy ||
+        state.pendingDraft !== entry || entry.state !== "pending"
+    ) {
+        return;
+    }
+
+    if (!entry.form.reportValidity()) return;
+    const fields = draftFields(entry);
+    if (!fields) return;
+
+    entry.state = "confirming";
+    entry.button.textContent = "Confirmando…";
+    setDraftFeedback(entry, "");
+    beginOperation("Registrando transação…");
+
+    try {
+        const data = await confirmDraftTransaction(
+            entry.token,
+            fields,
+            entry.sessionId,
+            signal
+        );
+        if (signal.aborted) return;
+
+        entry.state = "confirmed";
+        entry.card.classList.add("is-confirmed");
+        entry.badge.classList.add("is-confirmed");
+        updateProposalBadge(entry, "Registrada");
+        entry.button.textContent = "Registro confirmado";
+        entry.button.disabled = true;
+        entry.form.querySelectorAll("input, select").forEach(field => {
+            field.disabled = true;
+        });
+        state.pendingDraft = null;
+        renderConfirmation({
+            ...data,
+            createdTransaction: {
+                ...data.createdTransaction,
+                amount: data.createdTransaction.amount / 100
+            }
+        });
+    } catch (error) {
+        if (stopForSessionChange(signal, error)) return;
+
+        if (error.status === 404) {
+            entry.state = "unavailable";
+            updateProposalBadge(entry, "Rascunho indisponível");
+            entry.button.textContent = "Rascunho indisponível";
+            setDraftFeedback(
+                entry,
+                "Este rascunho está indisponível. Consulte Transações antes de refazer o lançamento se já houve uma tentativa."
+            );
+        } else {
+            entry.state = "pending";
+            entry.button.textContent = error.status === 400
+                ? "Confirmar transação"
+                : "Tentar confirmar novamente";
+            setDraftFeedback(
+                entry,
+                error.status === 400
+                    ? errorMessage(error)
+                    : `${errorMessage(error)} Não houve reenvio automático. Consulte Transações antes de tentar novamente.`
+            );
+        }
+    } finally {
+        if (!signal.aborted) finishOperation();
+    }
+}
+
 export async function submitMessage(event) {
     event.preventDefault();
 
     const message = dom.input.value.trim();
-    const signal = state.accountSession?.signal;
+    const accountSignal = state.accountSession?.signal;
+    const signal = accountSignal ? conversationSignal(accountSignal) : null;
 
-    if (!signal || state.busy || (!message && state.selectedAttachment === null)) {
+    if (!signal || state.busy || state.recording || (!message && state.selectedAttachment === null)) {
         return;
     }
 
@@ -243,15 +363,14 @@ async function submitAttachment(message, signal) {
 }
 
 export function resetConversation() {
-    if (state.busy) {
-        return;
-    }
-
-    if (state.pendingProposal) {
+    if (
+        state.pendingProposal ||
+        state.pendingDraft?.state === "confirming"
+    ) {
         const proceed = window.confirm(
             "Esta conversa possui uma proposta pendente ou uma confirmação não verificada. " +
             "Iniciar outra conversa não cancela propostas nem desfaz registros. " +
-            "Se houve falha na confirmação, confira as movimentações antes de registrar novamente. Continuar?"
+            "Se houve uma tentativa de confirmação, confira as movimentações antes de registrar novamente. Continuar?"
         );
 
         if (!proceed) {

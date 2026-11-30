@@ -1,6 +1,11 @@
 import { dom, updateControls } from "./dom.js";
 import { initializeAuth } from "./auth.js";
-import { confirmProposal, resetConversation, submitMessage } from "./chat.js";
+import {
+    confirmDraft,
+    confirmProposal,
+    resetConversation,
+    submitMessage
+} from "./chat.js";
 import { state } from "./state.js";
 import {
     handleFileSelection,
@@ -10,6 +15,7 @@ import {
 } from "./upload.js";
 import { updateWorkspaceState } from "./render.js";
 import { initializeHistory } from "./history.js";
+import { initializeRecording } from "./recording.js";
 
 dom.form.addEventListener("submit", submitMessage);
 
@@ -69,10 +75,19 @@ dom.messages.addEventListener("click", (event) => {
     }
 });
 
+dom.messages.addEventListener("submit", (event) => {
+    const entry = state.pendingDraft;
+    if (entry?.form === event.target) {
+        event.preventDefault();
+        confirmDraft(entry);
+    }
+});
+
 dom.newConversationButton.addEventListener("click", resetConversation);
 
 updateWorkspaceState();
 updateAttachmentPreview();
 updateControls();
 initializeHistory();
+initializeRecording();
 initializeAuth();

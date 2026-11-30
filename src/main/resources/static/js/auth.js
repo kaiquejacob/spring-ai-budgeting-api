@@ -2,10 +2,16 @@ import { getAccount, invalidateCsrf, login, logout, registerAccount } from "./ap
 import { dom, errorMessage, showError } from "./dom.js";
 import { clearConversation } from "./render.js";
 import { state } from "./state.js";
+import { cancelRecording } from "./recording.js";
 import { clearHistory, refreshRecent } from "./history.js";
 
 const app = document.querySelector("#assistant-app");
 const access = document.querySelector("#access");
+const publicHome = document.querySelector("#public-home");
+const publicStatus = document.querySelector("#public-status");
+const publicRegister = document.querySelector("#public-register");
+const publicLogin = document.querySelector("#public-login");
+const accessHome = document.querySelector("#access-home");
 const title = document.querySelector("#access-title");
 const status = document.querySelector("#access-status");
 const error = document.querySelector("#access-error");
@@ -25,6 +31,7 @@ const logoutButton = document.querySelector("#logout");
 
 let registering = false;
 let submitting = false;
+let returnFocusTarget = null;
 
 function feedback(node, message = "") {
     node.textContent = message;
@@ -63,11 +70,36 @@ function setMode(createAccount) {
 }
 
 function showLogin(message = "") {
+    publicHome.hidden = true;
+    access.hidden = false;
     form.hidden = false;
+    accessHome.hidden = false;
     retry.hidden = true;
     setMode(false);
     feedback(status, message);
     email.focus();
+}
+
+function showAccess(createAccount, trigger) {
+    returnFocusTarget = trigger;
+    publicHome.hidden = true;
+    access.hidden = false;
+    form.hidden = false;
+    accessHome.hidden = false;
+    retry.hidden = true;
+    setMode(createAccount);
+    (createAccount ? displayName : email).focus();
+}
+
+function showHome(message = "", focusTarget = null) {
+    publicHome.hidden = false;
+    access.hidden = true;
+    form.hidden = true;
+    accessHome.hidden = true;
+    feedback(publicStatus, message);
+    if (focusTarget?.isConnected) {
+        focusTarget.focus();
+    }
 }
 
 function showAccount(account) {
@@ -78,12 +110,13 @@ function showAccount(account) {
     logoutButton.disabled = false;
     form.reset();
     access.hidden = true;
+    publicHome.hidden = true;
     app.hidden = false;
     dom.input.focus();
     refreshRecent();
 }
 
-function endSession(message) {
+function endSession(message, returnToPublicHome = false) {
     state.accountSession?.abort();
     state.accountSession = null;
     invalidateCsrf();
@@ -95,7 +128,11 @@ function endSession(message) {
     avatar.textContent = "";
     form.reset();
     access.hidden = false;
-    showLogin(message);
+    if (returnToPublicHome) {
+        showHome(message);
+    } else {
+        showLogin(message);
+    }
 }
 
 export function expireSession() {
@@ -113,7 +150,7 @@ async function sessionExpiredAfterLogoutFailure(failure) {
     }
 }
 
-async function restoreSession() {
+async function restoreSession(showPublicHomeOnMissing = false) {
     form.hidden = true;
     retry.hidden = true;
     feedback(error);
@@ -122,7 +159,11 @@ async function restoreSession() {
         showAccount(await getAccount());
     } catch (failure) {
         if (failure.status === 401) {
-            showLogin();
+            if (showPublicHomeOnMissing) {
+                showHome();
+            } else {
+                showLogin();
+            }
             return;
         }
         feedback(status);
@@ -133,7 +174,18 @@ async function restoreSession() {
 }
 
 export function initializeAuth() {
-    retry.addEventListener("click", restoreSession);
+    retry.addEventListener("click", () => restoreSession(true));
+    publicRegister.addEventListener("click", event => {
+        showAccess(true, event.currentTarget);
+    });
+    publicLogin.addEventListener("click", event => {
+        showAccess(false, event.currentTarget);
+    });
+    accessHome.addEventListener("click", () => {
+        const focusTarget = returnFocusTarget;
+        returnFocusTarget = null;
+        showHome("", focusTarget);
+    });
     switchMode.addEventListener("click", () => {
         setMode(!registering);
         (registering ? displayName : email).focus();
@@ -179,9 +231,10 @@ export function initializeAuth() {
         const signal = state.accountSession?.signal;
         if (!signal || logoutButton.disabled) return;
         logoutButton.disabled = true;
+        cancelRecording();
         try {
             await logout(signal);
-            if (!signal.aborted) endSession("Você saiu da sua conta.");
+            if (!signal.aborted) endSession("Você saiu da sua conta.", true);
         } catch (failure) {
             if (signal.aborted) return;
             const expired = await sessionExpiredAfterLogoutFailure(failure);
@@ -195,5 +248,5 @@ export function initializeAuth() {
             }
         }
     });
-    return restoreSession();
+    return restoreSession(true);
 }

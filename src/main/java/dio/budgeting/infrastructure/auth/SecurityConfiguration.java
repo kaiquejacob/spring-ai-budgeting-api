@@ -34,7 +34,7 @@ class SecurityConfiguration {
         return http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/", "/index.html", "/css/**", "/js/**",
-                                "/favicon.ico", "/auth/csrf").permitAll()
+                                "/favicon.ico", "/auth/csrf", "/images/dashboard-preview.png").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login").permitAll()
                         .anyRequest().authenticated())
                 .csrf(Customizer.withDefaults())

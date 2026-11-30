@@ -8,6 +8,8 @@ import {
 import { resetConversationState, sessionChanged, state } from "./state.js";
 import { transitionWorkspace } from "./motion.js";
 import { updateAttachmentPreview } from "./upload.js";
+import { cancelRecording } from "./recording.js";
+import { formatAmountInReais } from "./draft.js";
 
 const currency = new Intl.NumberFormat("pt-BR", {
     style: "currency",
@@ -29,13 +31,14 @@ const typeNames = {
 export const categoryNames = {
     GROCERIES: "Mercado",
     PHARMA: "Farmácia",
-    AUTO: "Automóvel"
+    AUTO: "Automóvel",
+    OTHER: "Outros"
 };
 
 const periodNames = {
     TODAY: "Hoje",
     YESTERDAY: "Ontem",
-    THIS_WEEK: "Esta semana",
+    THIS_WEEK: "esta semana",
     LAST_WEEK: "Semana passada",
     CURRENT_MONTH: "Mês atual",
     LAST_MONTH: "Mês passado",
@@ -55,6 +58,7 @@ export function updateWorkspaceState() {
 let activeLoading = null;
 
 export function clearConversation() {
+    cancelRecording();
     resetConversationState();
     state.busy = false;
     activeLoading = null;
@@ -330,6 +334,143 @@ export function renderProposal(data, origin) {
     scrollToLatest();
 }
 
+let nextDraftFieldId = 0;
+
+function draftField(labelText, name, control) {
+    const label = element("label", "draft-field");
+    control.id = `transaction-draft-${++nextDraftFieldId}`;
+    control.name = name;
+    control.required = true;
+    label.htmlFor = control.id;
+    label.append(element("span", "", labelText), control);
+    return label;
+}
+
+function validDraftDate(value) {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        return false;
+    }
+    const date = new Date(`${value}T00:00:00Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+export function renderDraft(data, origin) {
+    const draft = data.transactionDraft;
+    if (!draft || typeof draft.token !== "string" || !draft.token) {
+        throw new Error("O servidor retornou um rascunho inválido.");
+    }
+
+    const article = addMessage(
+        "Assistente",
+        typeof data.message === "string" && data.message.trim()
+            ? data.message
+            : "Revise os dados extraídos e complete o que estiver faltando."
+    );
+    const card = element("section", "transaction-card draft-card");
+    card.setAttribute("aria-label", "Rascunho de transação editável");
+
+    const header = element("header", "transaction-header");
+    const badge = element("span", "status-badge", "Aguardando revisão");
+    header.append(
+        element("span", "section-label", "Rascunho de transação"),
+        badge
+    );
+
+    const form = element("form", "draft-form");
+    const fields = element("div", "draft-fields");
+    const description = document.createElement("input");
+    description.type = "text";
+    description.maxLength = 255;
+    description.autocomplete = "off";
+    description.value = typeof draft.description === "string" ? draft.description : "";
+
+    const amount = document.createElement("input");
+    amount.type = "text";
+    amount.inputMode = "decimal";
+    amount.placeholder = "0,00";
+    amount.autocomplete = "off";
+    amount.value = formatAmountInReais(draft.amountInCents);
+
+    const occurredOn = document.createElement("input");
+    occurredOn.type = "date";
+    occurredOn.value = validDraftDate(draft.occurredOn) ? draft.occurredOn : "";
+
+    const type = document.createElement("select");
+    type.append(new Option("Selecione um tipo", ""));
+    type.append(new Option("Eu paguei", "EXPENSE"));
+    type.append(new Option("Eu recebi", "INCOME"));
+    type.value = ["EXPENSE", "INCOME"].includes(draft.type) ? draft.type : "";
+
+    const category = document.createElement("select");
+    category.append(new Option("Selecione uma categoria", ""));
+    for (const [value, label] of Object.entries(categoryNames)) {
+        category.append(new Option(label, value));
+    }
+    category.value = Object.hasOwn(categoryNames, draft.category)
+        ? draft.category
+        : "";
+
+    fields.append(
+        draftField("Descrição", "description", description),
+        draftField("Valor em reais", "amount", amount),
+        draftField("Data", "occurredOn", occurredOn),
+        draftField("Tipo", "type", type),
+        draftField("Categoria", "category", category)
+    );
+
+    const feedback = element("p", "draft-feedback");
+    feedback.setAttribute("role", "alert");
+    feedback.hidden = true;
+
+    const help = element(
+        "p",
+        "draft-help",
+        `Confira os dados. Este rascunho fica disponível por cinco minutos. Origem: ${origin}.`
+    );
+    const button = element("button", "button button-primary", "Confirmar transação");
+    button.type = "submit";
+    form.append(fields, feedback, help, button);
+    form.addEventListener("input", event => {
+        event.target.setCustomValidity("");
+        if (state.pendingDraft?.state === "pending") {
+            feedback.textContent = "";
+            feedback.hidden = true;
+        }
+    });
+
+    card.append(
+        header,
+        element("h3", "", "Revise antes de confirmar"),
+        element(
+            "p",
+            "draft-amount-hint",
+            "Informe o valor em reais com até duas casas decimais."
+        ),
+        form
+    );
+    article.append(card);
+    card.classList.add("proposal-enter");
+
+    state.pendingDraft = {
+        token: draft.token,
+        sessionId: data.sessionId,
+        state: "pending",
+        card,
+        badge,
+        form,
+        description,
+        amount,
+        occurredOn,
+        type,
+        category,
+        feedback,
+        button
+    };
+
+    updateControls();
+    scrollToLatest();
+}
+
 export function renderTransactionList(transactions) {
     if (!Array.isArray(transactions)) {
         throw new Error(
@@ -388,6 +529,11 @@ export function renderConfirmation(data) {
 export function renderFileResponse(data, origin) {
     updateSession(data.sessionId);
 
+    if (data.transactionDraft) {
+        renderDraft(data, origin);
+        return;
+    }
+
     if (data.confirmationToken && data.proposedTransaction) {
         renderProposal(data, origin);
         return;
@@ -444,12 +590,12 @@ export function renderFileResponse(data, origin) {
                 "O servidor não retornou uma proposta válida para confirmar."
             );
 
-        default:
-            addMessage(
-                "Assistente",
-                typeof data.message === "string" && data.message.trim()
-                    ? data.message
-                    : "Não foi possível interpretar a solicitação."
-            );
+        default: {
+            const fallback = origin === "Áudio"
+                ? "Não consegui concluir a solicitação. Use Gravar áudio ou Anexar áudio para enviar outro áudio."
+                : "Não foi possível interpretar a solicitação.";
+            const message = typeof data.message === "string" && data.message.trim() ? data.message : fallback;
+            addMessage("Assistente", message);
+        }
     }
 }

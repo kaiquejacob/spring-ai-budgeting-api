@@ -48,6 +48,9 @@ docs/examples/compare-request.json
 docs/examples/receipt.jpg
 *.m4a.tmp
 *.wav.tmp
+/node_modules/
+/playwright-report/
+/test-results/
 
 # =============================================================================
 # IDEs & Editors

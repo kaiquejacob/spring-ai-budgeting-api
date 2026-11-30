@@ -73,20 +73,34 @@ public class ProcessTransactionAudioUseCase {
             if (structuredAudioOptions != null) {
                 request.options(structuredAudioOptions.copy());
             }
-            var extraction = request.call().entity(EXTRACTION_CONVERTER);
-            return extraction == null ? null : extraction.toResponse(reference, EXTRACTION_MAPPER);
+            var content = request.call().content();
+            // Use the explicit audio contract rather than a schema inferred from validation's JsonNode fields.
+            var extraction = content == null ? null : EXTRACTION_CONVERTER.convert(content);
+            return extraction == null ? null : extraction.toAudioResponse(reference, EXTRACTION_MAPPER);
         });
     }
 
     static String transcriptionPrompt(String transcription, ZonedDateTime reference) {
         return """
                             Data local de referência: %s.
-                            Em CREATE_TRANSACTION, envie description e category como texto e amountInCents como inteiro JSON.
+                            Retorne apenas um objeto JSON. Em CREATE_TRANSACTION, envie description como texto
+                            e amountInCents como inteiro JSON, sem aspas (por exemplo, "amountInCents": 20000).
+                            Converta valores em reais para centavos, inclusive quando ditos por extenso:
+                            "duzentos reais" ou "200 reais" correspondem a 20000.
+                            Use GROCERIES para compras de supermercado, PHARMA para farmácia e AUTO para automóvel.
+                            Se a transação for clara e nenhuma categoria se aplicar (por exemplo, compra de roupa),
+                            mantenha CREATE_TRANSACTION e os campos identificados e omita category.
+                            Nesse caso, o aplicativo vai explicar a limitação das categorias disponíveis.
                             Somente para CREATE_TRANSACTION, inclua type (INCOME ou EXPENSE) e occurredOn
                             (data civil no formato yyyy-MM-dd) quando houver evidência para cada campo.
-                            Resolva datas relativas, como "ontem", a partir da data local de referência.
-                            Omita cada campo cuja informação não estiver presente. Não invente tipo nem data.
+                            "Gastei", "paguei" ou "comprei" indicam EXPENSE; "recebi" indicando entrada de dinheiro indica INCOME.
+                            Resolva "hoje" como a data local de referência e "ontem" como o dia anterior.
+                            Em "hoje ... compras da semana", a ocorrência é hoje. "Da semana" descreve as compras.
+                            Omita cada campo cuja informação não estiver presente. Não preencha campos ausentes
+                            com null ou objetos vazios. Não invente tipo nem data.
                             Para as demais intenções, omita type e occurredOn e siga as regras de consulta.
+                            Escreva messageToUser em português brasileiro, em texto simples e sem códigos internos.
+                            Se faltar informação para lançar, oriente a gravar ou anexar outro áudio com os dados completos.
 
                             Transcrição:
                             %s
@@ -127,7 +141,7 @@ public class ProcessTransactionAudioUseCase {
                     null,
                     null,
                     null,
-                    "Não consegui entender a solicitação. Tente informar a despesa e o valor.",
+                    "Não consegui entender a solicitação. Informe se foi receita ou despesa e diga o valor.",
                     "Não há uma proposta válida para confirmar. Gere uma nova proposta.");
         }
 
@@ -143,6 +157,7 @@ public class ProcessTransactionAudioUseCase {
     }
 
     private static TransactionAiResponse normalizeNonActionable(TransactionAiResponse response) {
+        if (response.draft() != null) return response;
         return new TransactionAiResponse(
                 response.intent(),
                 null,
@@ -163,7 +178,7 @@ public class ProcessTransactionAudioUseCase {
         }
 
         if (response.category() == null) {
-            return clarification("Informe uma categoria válida: " + Category.allowedNamesInPortuguese() + ".");
+            return clarification("Informe uma categoria: " + Category.labelsInPortuguese() + ".");
         }
 
         return response;

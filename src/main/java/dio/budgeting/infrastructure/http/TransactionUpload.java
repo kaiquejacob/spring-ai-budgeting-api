@@ -12,8 +12,9 @@ enum TransactionUpload {
     AUDIO(Map.of(
             "mp3", Set.of("audio/mpeg", "audio/mp3", "audio/x-mp3", "audio/mpeg3", "audio/x-mpeg-3"),
             "m4a", Set.of("audio/mp4", "audio/m4a", "audio/x-m4a", "application/mp4"),
-            "wav", Set.of("audio/wav", "audio/wave", "audio/x-wav", "audio/vnd.wave")),
-            "Selecione um áudio MP3, M4A ou WAV."),
+            "wav", Set.of("audio/wav", "audio/wave", "audio/x-wav", "audio/vnd.wave"),
+            "webm", Set.of("audio/webm", "video/webm")),
+            "Selecione um áudio MP3, M4A, WAV ou WebM."),
     RECEIPT(Map.of(
             "jpg", Set.of("image/jpeg"),
             "jpeg", Set.of("image/jpeg"),

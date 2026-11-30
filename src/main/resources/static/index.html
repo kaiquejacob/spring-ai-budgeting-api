@@ -15,6 +15,7 @@
             href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap"
             rel="stylesheet"
     >
+    <link rel="preload" as="image" href="./images/dashboard-preview.png" fetchpriority="high">
     <link rel="stylesheet" href="./css/tokens.css">
     <link rel="stylesheet" href="./css/styles.css">
     <link rel="stylesheet" href="./css/dashboard.css">
@@ -23,8 +24,52 @@
 </head>
 
 <body>
+<main id="public-home" class="public-home" aria-labelledby="public-home-title" hidden>
+    <header class="public-header">
+        <a class="brand public-brand" href="./" aria-label="Gestão Financeira — início">
+            <span class="brand-symbol" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.25"/><path d="M8.5 10.5v3M12 8v8M15.5 9.5v5"/></svg>
+            </span>
+            <span class="brand-name">Gestão Financeira</span>
+        </a>
+        <span class="public-header-note">Seu dinheiro, mais claro.</span>
+    </header>
+    <section class="public-hero">
+        <div class="public-copy">
+            <p class="public-eyebrow">ASSISTENTE FINANCEIRO</p>
+            <h1 id="public-home-title">Cuide melhor do seu dinheiro.</h1>
+            <p class="public-description">
+                Registre suas movimentações e acompanhe receitas, despesas e saldo em um só lugar.
+            </p>
+            <div class="public-actions" role="group" aria-label="Acessar sua conta">
+                <button id="public-register" class="button button-primary public-primary" type="button">
+                    Criar conta
+                </button>
+                <button id="public-login" class="button public-secondary" type="button">
+                    Entrar
+                </button>
+            </div>
+            <p id="public-status" class="public-status" role="status" hidden></p>
+            <p class="public-caption">Uma visão simples para decisões mais conscientes.</p>
+        </div>
+        <figure class="public-preview">
+            <img
+                    src="./images/dashboard-preview.png"
+                    alt="Prévia fictícia do Dashboard com receitas, despesas, saldo, gastos por categoria e movimentações recentes"
+                    width="1440"
+                    height="900"
+                    decoding="async"
+                    fetchpriority="high"
+            >
+            <figcaption>Prévia ilustrativa do Dashboard</figcaption>
+        </figure>
+    </section>
+</main>
 <main id="access" class="access-shell" aria-labelledby="access-title">
     <section class="access-column">
+        <button id="access-home" class="access-home" type="button" hidden>
+            <span aria-hidden="true">←</span> Voltar à página inicial
+        </button>
         <span class="brand-symbol access-mark" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.25"/><path d="M8.5 10.5v3M12 8v8M15.5 9.5v5"/></svg>
         </span>
@@ -170,7 +215,7 @@
                         <input
                                 id="audio-input"
                                 type="file"
-                                accept=".mp3,.m4a,.wav"
+                                accept=".mp3,.m4a,.wav,.webm"
                                 hidden
                         >
 
@@ -186,6 +231,13 @@
                                     aria-label="Mensagem para o assistente"
                             ></textarea>
 
+                            <div id="recording-controls" class="recording-controls" hidden>
+                                <span id="recording-status" role="status"></span>
+                                <span id="recording-time" aria-label="Tempo decorrido" hidden></span>
+                                <button id="stop-recording" class="recording-button" type="button">Parar</button>
+                                <button id="cancel-recording" class="recording-button" type="button">Cancelar</button>
+                            </div>
+                            <audio id="recording-preview" controls preload="metadata" aria-label="Ouvir gravação" hidden></audio>
                             <div id="attachment-preview" class="attachment-preview" hidden>
                                 <span class="attachment-indicator" aria-hidden="true"></span>
                                 <span id="attachment-name" class="attachment-name"></span>
@@ -219,8 +271,21 @@
                                             class="icon-button"
                                             type="button"
                                             data-upload-trigger="audio"
-                                            aria-label="Anexar áudio (mp3/m4a/wav, até 9 MB)"
-                                            title="Anexar áudio (mp3/m4a/wav, até 9 MB)"
+                                            aria-label="Anexar áudio (MP3, M4A, WAV ou WebM, até 9 MB)"
+                                            title="Anexar áudio (MP3, M4A, WAV ou WebM, até 9 MB)"
+                                    >
+                                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                                            <path d="M9 18V5l11-2v13"/>
+                                            <ellipse cx="6" cy="18" rx="3" ry="2"/>
+                                            <ellipse cx="17" cy="16" rx="3" ry="2"/>
+                                        </svg>
+                                    </button>
+                                    <button
+                                            id="record-audio"
+                                            class="icon-button"
+                                            type="button"
+                                            aria-label="Gravar áudio"
+                                            title="Gravar áudio"
                                     >
                                         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
                                             <rect x="9" y="2" width="6" height="12" rx="3"/>
@@ -332,6 +397,7 @@
                             <option value="AUTO">Automóvel</option>
                             <option value="PHARMA">Farmácia</option>
                             <option value="GROCERIES">Mercado</option>
+                            <option value="OTHER">Outros</option>
                         </select>
                     </label>
                 </form>

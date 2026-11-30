@@ -1,10 +1,14 @@
 package dio.budgeting.infrastructure.http;
 
 import com.jayway.jsonpath.JsonPath;
+import dio.budgeting.application.proposal.DraftFields;
+import dio.budgeting.application.proposal.TransactionDraftService;
+import dio.budgeting.application.proposal.TransactionDraftStore.Origin;
 import dio.budgeting.domain.TransactionType;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import dio.budgeting.infrastructure.persistence.repository.ConversationSessionJpaRepository;
 import dio.budgeting.infrastructure.persistence.repository.PendingTransactionJpaRepository;
+import dio.budgeting.infrastructure.persistence.repository.TransactionDraftJpaRepository;
 import dio.budgeting.infrastructure.persistence.repository.TransactionEntityRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +45,8 @@ import tools.jackson.databind.json.JsonMapper;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +64,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -80,6 +87,8 @@ class AiProposalDatesTest {
     @Autowired private MockMvc mvc;
     @Autowired private TransactionEntityRepository transactions;
     @Autowired private PendingTransactionJpaRepository proposals;
+    @Autowired private TransactionDraftJpaRepository drafts;
+    @Autowired private TransactionDraftService draftService;
     @Autowired private ConversationSessionJpaRepository sessions;
     @Autowired private TransactionCharacterizationTest.MutableClock clock;
     @Autowired private GeminiStub gemini;
@@ -92,6 +101,7 @@ class AiProposalDatesTest {
     void reset() {
         transactions.deleteAll();
         proposals.deleteAll();
+        drafts.deleteAll();
         sessions.deleteAll();
         clock.reset();
         breaker.reset();
@@ -179,26 +189,132 @@ class AiProposalDatesTest {
     }
 
     @Test
-    void extractsExplicitReceiptDateAndPreservesItThroughConfirmation() throws Exception {
+    void supermarketAudioUsesTheExplicitJsonContractAndCreatesAnExpenseProposal() throws Exception {
+        var phrase = "Hoje gastei duzentos reais no supermercado com compras da semana";
+        when(transcription.transcribe(any(Resource.class))).thenReturn(phrase);
+        when(groq.call(any(Prompt.class))).thenReturn(groqResponse("""
+                {"intent":"CREATE_TRANSACTION","description":"Compras da semana","amountInCents":20000,
+                 "category":"GROCERIES","type":"EXPENSE","occurredOn":"2026-11-23"}
+                """));
+
+        mvc.perform(multipart("/transactions/ai").file(audio()).with(authenticated(USER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.proposedTransaction.amount").value(200.0))
+                .andExpect(jsonPath("$.proposedTransaction.type").value("EXPENSE"))
+                .andExpect(jsonPath("$.proposedTransaction.category").value("GROCERIES"))
+                .andExpect(jsonPath("$.proposedTransaction.occurredAt").value("2026-11-23T03:00:00Z"));
+        assertThat(proposals.count()).isEqualTo(1);
+        assertThat(transactions.count()).isZero();
+        var prompt = ArgumentCaptor.forClass(Prompt.class);
+        verify(groq).call(prompt.capture());
+        assertThat(prompt.getValue().getUserMessage().getText())
+                .contains(phrase, "amountInCents como inteiro JSON")
+                .doesNotContain("Your response should be in JSON format.");
+    }
+
+    @Test
+    void shoppingAudioWithValidExpenseAndAmountReportsThatNoCategoryFits() throws Exception {
+        when(transcription.transcribe(any(Resource.class)))
+                .thenReturn("Fui ao shopping e comprei duzentos reais em roupa");
+        when(groq.call(any(Prompt.class))).thenReturn(groqResponse("""
+                {"intent":"CREATE_TRANSACTION","description":"Compra de roupa","amountInCents":20000,"type":"EXPENSE"}
+                """));
+
+        mvc.perform(multipart("/transactions/ai").file(audio()).with(authenticated(USER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.intent").value("CLARIFICATION_NEEDED"))
+                .andExpect(jsonPath("$.transactionDraft.token").isString())
+                .andExpect(jsonPath("$.transactionDraft.description").value("Compra de roupa"))
+                .andExpect(jsonPath("$.transactionDraft.amountInCents").value(20000))
+                .andExpect(jsonPath("$.transactionDraft.type").value("EXPENSE"))
+                .andExpect(jsonPath("$.transactionDraft.category").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.transactionDraft.occurredOn").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.confirmationToken").doesNotExist());
+        assertThat(proposals.count()).isZero();
+        assertThat(transactions.count()).isZero();
+    }
+
+    @Test
+    void audioClarificationKeepsItsMessageWhenUnusedFieldsContainObjects() throws Exception {
+        when(transcription.transcribe(any(Resource.class))).thenReturn("Quero registrar uma compra");
+        when(groq.call(any(Prompt.class))).thenReturn(groqResponse("""
+                {"intent":"CLARIFICATION_NEEDED","type":{},"category":{},"amountInCents":{},
+                 "messageToUser":"Informe o valor da transação em reais."}
+                """));
+
+        mvc.perform(multipart("/transactions/ai").file(audio()).with(authenticated(USER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.intent").value("CLARIFICATION_NEEDED"))
+                .andExpect(jsonPath("$.message").value("Informe o valor da transação em reais."))
+                .andExpect(jsonPath("$.confirmationToken").doesNotExist());
+        assertThat(proposals.count()).isZero();
+        assertThat(transactions.count()).isZero();
+    }
+
+    @Test
+    void confirmsReceiptWithReviewedFieldsAndListsOtherForItsOwner() throws Exception {
         clock.advanceSeconds(43_230);
         geminiReply("{" + CREATE_FIELDS + ",\"type\":\"EXPENSE\",\"occurredOn\":\"2026-11-20\"}", "2026-11-24");
         var proposal = mvc.perform(multipart("/transactions/ai/receipt").file(receipt()).with(authenticated(USER)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.proposedTransaction.type").value("EXPENSE"))
-                .andExpect(jsonPath("$.proposedTransaction.occurredAt").value("2026-11-20T03:00:00Z"))
+                .andExpect(jsonPath("$.transactionDraft.type").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.transactionDraft.occurredOn").value("2026-11-20"))
                 .andReturn().getResponse().getContentAsString();
         gemini.server().verify();
         assertThat(transactions.count()).isZero();
-        String token = JsonPath.read(proposal, "$.confirmationToken");
-        mvc.perform(post("/transactions/{token}/confirm", token).with(authenticated(USER)))
+        String token = JsonPath.read(proposal, "$.transactionDraft.token");
+        var reviewed = """
+                {"description":"Serviço revisado","amountInCents":36000,"type":"INCOME",
+                 "category":"OTHER","occurredOn":"2026-11-21"}
+                """;
+        mvc.perform(post("/transactions/drafts/{token}/confirm", token).with(authenticated(USER))
+                        .contentType(MediaType.APPLICATION_JSON).content(reviewed.replace("36000", "\"36000\"")))
+                .andExpect(status().isBadRequest());
+        assertThat(drafts.count()).isEqualTo(1);
+        assertThat(transactions.count()).isZero();
+        mvc.perform(post("/transactions/drafts/{token}/confirm", token)
+                        .with(authenticated("22222222-2222-2222-2222-222222222222"))
+                        .contentType(MediaType.APPLICATION_JSON).content(reviewed))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/transactions/drafts/{token}/confirm", token).with(authenticated(USER))
+                        .contentType(MediaType.APPLICATION_JSON).content(reviewed))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.createdTransaction.occurredAt").value("2026-11-20T03:00:00Z"));
+                .andExpect(jsonPath("$.createdTransaction.description").value("Serviço revisado"))
+                .andExpect(jsonPath("$.createdTransaction.amount").value(36000.0))
+                .andExpect(jsonPath("$.createdTransaction.type").value("INCOME"))
+                .andExpect(jsonPath("$.createdTransaction.category").value("OTHER"))
+                .andExpect(jsonPath("$.createdTransaction.occurredAt").value("2026-11-21T03:00:00Z"));
+        mvc.perform(post("/transactions/drafts/{token}/confirm", token).with(authenticated(USER))
+                        .contentType(MediaType.APPLICATION_JSON).content(reviewed))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/transactions/OTHER").with(authenticated(USER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].category").value("OTHER"));
+        assertThat(transactions.count()).isEqualTo(1);
+        assertThat(drafts.count()).isZero();
     }
 
-    @ParameterizedTest(name = "receipt = {0}")
-    @ValueSource(booleans = {false, true})
-    void omittedFieldsUseExpenseAndTheConfirmationInstant(boolean receipt) throws Exception {
-        var proposal = mvc.perform(simulatedProposalRequest(receipt, "{" + CREATE_FIELDS + "}")
+    @Test
+    void expiredDraftReturns404AtExactlyFiveMinutesAndCanBeCleanedUp() throws Exception {
+        var draft = draftService.create(UUID.fromString(USER), Origin.AUDIO,
+                new DraftFields("Compra de roupa", 20000L, null, TransactionType.EXPENSE, null));
+        assertThat(draft.expiresAt()).isEqualTo(clock.instant().plusSeconds(300));
+        clock.advanceSeconds(300);
+
+        mvc.perform(post("/transactions/drafts/{token}/confirm", draft.token()).with(authenticated(USER))
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"description":"Compra de roupa","amountInCents":20000,
+                                 "type":"EXPENSE","category":"OTHER","occurredOn":"2026-11-23"}
+                                """))
+                .andExpect(status().isNotFound());
+        assertThat(transactions.count()).isZero();
+        assertThat(draftService.deleteExpired()).isEqualTo(1);
+        assertThat(drafts.count()).isZero();
+    }
+
+    @Test
+    void completeAudioWithOmittedTypeAndDateKeepsTheLegacyDefaults() throws Exception {
+        var proposal = mvc.perform(simulatedProposalRequest(false, "{" + CREATE_FIELDS + "}")
                         .with(authenticated(USER)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.proposedTransaction.type").value("EXPENSE"))
@@ -224,10 +340,13 @@ class AiProposalDatesTest {
     void invalidGroqFieldsAskForClarificationWithoutToken(String invalidField) throws Exception {
         when(transcription.transcribe(any(Resource.class))).thenReturn("Compra");
         when(groq.call(any(Prompt.class))).thenReturn(groqResponse("{" + CREATE_FIELDS + "," + invalidField + "}"));
-        mvc.perform(multipart("/transactions/ai").file(audio()).with(authenticated(USER)))
+        var response = mvc.perform(multipart("/transactions/ai").file(audio()).with(authenticated(USER)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.intent").value("CLARIFICATION_NEEDED"))
                 .andExpect(jsonPath("$.confirmationToken").doesNotExist());
+        if (invalidField.startsWith("\"type\"")) {
+            response.andExpect(jsonPath("$.message").value("Informe se foi receita ou despesa."));
+        }
         assertThat(transactions.count()).isZero();
         assertThat(sessions.findAll()).singleElement()
                 .satisfies(session -> assertThat(session.getPendingConfirmationToken()).isNull());
@@ -236,11 +355,14 @@ class AiProposalDatesTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("invalidCreationOutputs")
     void invalidCreationOutputDoesNotCreateAProposal(String scenario, boolean receipt, String output) throws Exception {
-        mvc.perform(simulatedProposalRequest(receipt, output).with(authenticated(USER)))
+        var response = mvc.perform(simulatedProposalRequest(receipt, output).with(authenticated(USER)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.intent").value("CLARIFICATION_NEEDED"))
                 .andExpect(jsonPath("$.confirmationToken").doesNotExist())
                 .andExpect(jsonPath("$.proposedTransaction").doesNotExist());
+        if (scenario.equals("audio: text amount")) {
+            response.andExpect(jsonPath("$.message").value("Informe o valor da transação em reais."));
+        }
         gemini.server().verify();
         assertThat(proposals.count()).isZero();
         assertThat(transactions.count()).isZero();
@@ -336,6 +458,33 @@ class AiProposalDatesTest {
         assertThat(prompt.getValue().getUserMessage().getText())
                 .contains("Comprei no mercado")
                 .doesNotContain("Data local de referência", "occurredOn", "occurredAt");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CLARIFICATION_NEEDED", "CREATE_TRANSACTION"})
+    void computerMaintenanceReceiptReturnsADraftWithoutAssumingTheUserRole(String providerIntent) throws Exception {
+        var image = Files.readAllBytes(Path.of("docs", "examples", "recibo completo teste.png"));
+        geminiReply("""
+                {"intent":"%s","description":"Manutenção de computador","amountInCents":35000,
+                 "type":"INCOME","occurredOn":"2026-10-25","messageToUser":"Categoria indefinida."}
+                """.formatted(providerIntent), "2026-11-23");
+
+        mvc.perform(multipart("/transactions/ai/receipt")
+                        .file(new MockMultipartFile("file", "recibo.png", "image/png", image))
+                        .with(authenticated(USER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.intent").value("CLARIFICATION_NEEDED"))
+                .andExpect(jsonPath("$.transactionDraft.token").isString())
+                .andExpect(jsonPath("$.transactionDraft.description").value("Manutenção de computador"))
+                .andExpect(jsonPath("$.transactionDraft.amountInCents").value(35000))
+                .andExpect(jsonPath("$.transactionDraft.occurredOn").value("2026-10-25"))
+                .andExpect(jsonPath("$.transactionDraft.type").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.transactionDraft.category").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.confirmationToken").doesNotExist())
+                .andExpect(jsonPath("$.proposedTransaction").doesNotExist());
+        gemini.server().verify();
+        assertThat(proposals.count()).isZero();
+        assertThat(transactions.count()).isZero();
     }
 
     private void geminiReply(String response, String referenceDate) {
