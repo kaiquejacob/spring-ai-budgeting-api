@@ -50,12 +50,24 @@ Aplicação de gestão financeira em Java 25, Spring Boot 4 e Spring AI, com API
 
 <div align="center">
 
-
 <img src="docs/images/interface.png" alt="Assistente financeiro com compositor, sugestões e navegação lateral" width="1100">
 
 </div>
 
-Acesse `http://localhost:8080/`. Para começar, selecione **Criar conta**, preencha nome de exibição, e-mail e senha, e depois entre com e-mail e senha. Consulte o [DESIGN.md](DESIGN.md) para detalhes da interface.
+A página inicial pública apresenta a prévia do Dashboard e os acessos para criar conta ou entrar. Depois do login, use o **Assistente** para conversar ou registrar movimentações. É possível gravar pelo navegador por até **60 segundos**; depois, ouça a prévia, descarte a gravação ou envie-a. Áudios e recibos podem gerar um cartão editável para revisar descrição, valor, data, tipo e categoria. Nenhuma transação é gravada até a confirmação explícita no cartão. Consulte o [DESIGN.md](DESIGN.md) para detalhes da interface.
+
+<details>
+<summary>Ver página inicial e cartão editável (dados fictícios)</summary>
+
+<div align="center">
+
+<img src="docs/images/pagina-inicial.png" alt="Página inicial pública com prévia fictícia do Dashboard e ações para criar conta ou entrar" width="1100">
+
+<img src="docs/images/rascunho-editavel.png" alt="Cartão editável de áudio com descrição Blusa, valor fictício de R$ 200,00, data, despesa e categoria Outros, ainda sem confirmação" width="1100">
+
+</div>
+
+</details>
 
 ### Tela de acesso
 
@@ -111,9 +123,9 @@ As três capturas usam dados fictícios.
 
 </details>
 
-### Envio de arquivos
+### Gravação e envio de arquivos
 
-Até **9 MB por arquivo**. Recibos em **JPG, JPEG ou PNG** e áudios em **MP3, M4A ou WAV**.
+Grave um áudio de até **60 segundos** pelo microfone do navegador. Antes de enviar, ouça a prévia; é possível descartar a gravação e começar de novo. O limite é de **9 MB por arquivo**. Os áudios aceitos são **WebM, MP3, M4A e WAV**; recibos aceitos são **JPG, JPEG e PNG**. A análise pode apresentar um cartão editável quando faltarem dados ou quando a categoria precisar de revisão. O envio ou a análise não registra a movimentação: ela só é persistida após confirmar o cartão.
 
 ---
 
@@ -153,7 +165,7 @@ Na interpretação de áudio do Groq, o circuito abre com três falhas transitó
 ### Propostas e confirmação
 
 
-O token da proposta vale cinco minutos. A limpeza de propostas vencidas roda a cada cinco minutos por padrão (`budgeting.proposal.cleanup.interval`). O consumo do token e a gravação são atômicos. Repetir uma confirmação concluída retorna `404`.
+O token de uma proposta completa ou de um rascunho editável vale cinco minutos. A limpeza de propostas vencidas roda a cada cinco minutos por padrão (`budgeting.proposal.cleanup.interval`). O consumo do token e a gravação são atômicos. Repetir uma confirmação concluída retorna `404`.
 
 ---
 
@@ -206,6 +218,7 @@ Invoke-RestMethod "$base/auth/logout" -Method Post -WebSession $webSession -Head
 | Sugerir categoria | `POST /transactions/suggest-category` |
 | Comparar provedores | `POST /transactions/ai/compare` |
 | Confirmar transação | `POST /transactions/{token}/confirm` |
+| Confirmar rascunho revisado | `POST /transactions/drafts/{token}/confirm` |
 | Criar transação | `POST /transactions` |
 | Listar transações com filtros e paginação | `GET /transactions` |
 | Buscar por categoria | `GET /transactions/{category}` |
@@ -216,9 +229,17 @@ Em `GET /transactions`, os filtros podem ser combinados.
 
 - `period` aceita `CURRENT_MONTH` (padrão, com o mesmo recorte do Dashboard), `LAST_MONTH` (mês civil anterior) ou `ALL_TIME` (todo o histórico, incluindo registros sem data de ocorrência).
 - `type` é opcional e aceita `INCOME` ou `EXPENSE`.
-- `category` é opcional e aceita `GROCERIES`, `PHARMA` ou `AUTO`.
+- `category` é opcional e aceita `GROCERIES`, `PHARMA`, `AUTO` ou `OTHER` (**Outros**).
 
 A resposta paginada traz `{ items, page, size, hasNext }`. Use `page=0` e `size=20` por padrão. As páginas começam em zero e o tamanho aceito vai de 1 a 100. A lista vem da ocorrência mais recente à mais antiga, com datas ausentes no fim.
+
+#### Rascunho editável e confirmação
+
+O processamento de áudio (`POST /transactions/ai`) ou recibo (`POST /transactions/ai/receipt`) pode retornar `transactionDraft` quando os dados extraídos precisam de revisão. O objeto contém `token`, `description`, `amountInCents`, `occurredOn`, `type` e `category`; os campos ainda não identificados podem ser `null`. `amountInCents` é um inteiro em centavos e `occurredOn` é uma data civil `yyyy-MM-dd`. A categoria `OTHER` corresponde a **Outros**.
+
+Confirme o rascunho enviando `POST /transactions/drafts/{token}/confirm` com CSRF e um JSON completo: `{"description":"Blusa","amountInCents":20000,"type":"EXPENSE","category":"OTHER","occurredOn":"2026-11-30"}`. Na confirmação, `amountInCents` também é inteiro em centavos, `type` aceita `INCOME` ou `EXPENSE`, `category` aceita `GROCERIES`, `PHARMA`, `AUTO` ou `OTHER`, e `occurredOn` deve ser uma data válida entre hoje e os últimos dez anos. O rascunho expira em cinco minutos. Uma resposta bem-sucedida inclui `createdTransaction`; só então a movimentação foi persistida.
+
+Esse fluxo difere da proposta completa: nela, a resposta de processamento traz `confirmationToken` e `proposedTransaction` com `description`, `amount` em reais, `category`, `type` e `occurredAt` como instante. Confirme com `POST /transactions/{token}/confirm` (sem corpo JSON; `sessionId` é opcional). Também é necessário confirmar em até cinco minutos. Não envie os campos de um fluxo no endpoint do outro.
 
 ### Dashboard e cotações
 
@@ -334,7 +355,7 @@ Com o MySQL e o schema `budgeting_signup_dev` preparados conforme a seção ante
 
 ## `TESTES`
 
-`./gradlew test` roda com H2 em memória, sem Docker, MySQL ou Ollama. Para executar sem chamadas a provedores externos, mantenha as chaves de IA fora do ambiente. Os testes opcionais que acessam o Groq exigem `GROQ_API_KEY`.
+`./gradlew test` roda com H2 em memória, sem Docker, MySQL ou Ollama. Para executar sem chamadas a provedores externos, mantenha as chaves de IA fora do ambiente. Os testes opcionais que acessam o Groq exigem `GROQ_API_KEY`. A aplicação usa Java 25; Node.js é necessário apenas para a suíte de navegador Playwright.
 
 ```bash
 ./gradlew test
@@ -347,6 +368,14 @@ No Windows:
 ```
 
 O modo `--offline` usa as dependências já presentes no cache do Gradle.
+
+A suíte Playwright exercita a interface contra a aplicação Spring real, com H2 descartável e simulações locais dos provedores externos. Instalação e execução no Windows: [guia da suíte de navegador](e2e/README.md).
+
+```powershell
+npm.cmd ci
+npx.cmd playwright install chromium
+npm.cmd test
+```
 
 A avaliação de prompts da Groq exige `GROQ_API_KEY`:
 
@@ -368,7 +397,7 @@ Para avaliar a recuperação semântica separadamente, deixe o Ollama ativo em `
 
 ### Migração do schema MySQL
 
-Em um schema vazio, o Flyway aplica V1 a V9 na inicialização. Para a demonstração, use um schema novo, como `budgeting_signup_dev`. Bancos com contas antigas sem nome de exibição exigem tratamento próprio para chegar à V9.
+Em um schema vazio, o Flyway aplica V1 a V10 na inicialização. Para a demonstração, use um schema novo, como `budgeting_signup_dev`. Bancos com contas antigas sem nome de exibição exigem tratamento próprio na migração V9. O guia legado até V8 continua disponível abaixo.
 
 A suíte abaixo usa MySQL 8.4 descartável via Testcontainers e exige Docker.
 
@@ -383,7 +412,7 @@ Consulte o [guia de migração legado até a V8](docs/mysql-migration-legacy.md)
 ## `LIMITAÇÕES CONHECIDAS`
 
 - O login expira ao reiniciar a aplicação. O [histórico e a memória](#sessões-e-memória) persistem no MySQL.
-- O áudio é enviado como arquivo; não há gravação pelo microfone.
+- A gravação pelo navegador depende de permissão de microfone, contexto seguro e suporte a `MediaRecorder`; o envio de arquivo continua disponível como alternativa.
 - Chat, áudio e recibos dependem da disponibilidade e dos limites dos provedores configurados.
 - Educação financeira cobre os temas das notas públicas incluídas na base. A latência depende do hardware e tende a ser maior na primeira consulta, quando o índice e os modelos ainda precisam ser carregados.
 - A IA pode interpretar informações incorretamente; revise toda proposta antes de confirmar.
@@ -426,12 +455,14 @@ O estudo Groq × Gemini está disponível em [`docs/ai-provider-comparison.md`](
 
 ```text
 [x] Cadastro, login e logout com Spring Security e proteção CSRF
+[x] Página inicial pública com prévia do Dashboard e acesso à conta
 [x] Identidade autenticada nas rotas de transações
 [x] Tela de acesso e chip do usuário com logout
+[x] Gravação de áudio pelo navegador com limite de 60 segundos, prévia e descarte
+[x] Cartão editável para dados de áudio e recibo, com confirmação antes de persistir
 [x] Chave estrangeira entre transações e contas
 [x] Persistência do histórico do chat
 [x] Confirmação atômica com token persistido e proteção contra duplicidade
-[ ] Gravação de áudio pelo navegador
 [x] Consulta de conversas anteriores em modo somente leitura
 [x] Educação financeira no desktop e no celular, com busca local e fontes
 [x] Schemas opcionais para interpretação de áudio e extração de recibos
@@ -439,7 +470,7 @@ O estudo Groq × Gemini está disponível em [`docs/ai-provider-comparison.md`](
 [x] Dashboard com resumo do mês e gráfico de despesas por categoria
 [x] Lista de transações com filtros e paginação
 [x] Cotações de Dólar, Euro e Libra com histórico PTAX
-[ ] Testes automatizados da interface
+[x] Testes de interface Playwright em desktop e viewport móvel
 ```
 
 ---
@@ -458,7 +489,8 @@ AI        : GROQ + GEMINI + WHISPER + OLLAMA LOCAL
 Memory    : MESSAGE WINDOW / MYSQL JDBC
 Database  : MYSQL 8.4
 Runtime   : DOCKER
-Testing   : JUNIT 5 & MOCKITO
+Testing   : JUNIT 5, MOCKITO & PLAYWRIGHT
+Browser   : NODE.JS (PLAYWRIGHT E2E)
 Build     : GRADLE
 
 STATUS    : LOCAL_DEMO_READY
